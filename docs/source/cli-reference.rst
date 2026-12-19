@@ -45,27 +45,27 @@ Manager CLI
    * -
      - ``update``
      - Stop services, ``git pull --ff-only``, rebuild containers without cache, then prompt to restart
-   * - **Agents**
+   * - **Sensors**
      - ``enroll <name> <host>``
-     - Generate enrollment token for new agent
+     - Generate a one-time enrollment token for a new sensor and print the ``install`` line to run on it (URL, token and manager pin)
    * -
-     - ``agents``
-     - List registered agents with health status
+     - ``sensors``
+     - List registered sensors with their health status
    * -
-     - ``agent-exec <name> <action> [mod]``
-     - Remote: start/stop/restart/status on agent via mTLS. ``<action>`` is one of ``start``, ``stop``, ``restart``, ``status``. ``[mod]`` accepts ``ssh``, ``ftp``, ``proxy`` (web), ``modbus``, ``mqtt``, ``telnet``, or ``all`` (default).
+     - ``sensor-exec <name> <action> [mod]``
+     - Remote control of a sensor over mTLS. ``<action>`` is one of ``start``, ``stop``, ``restart``, ``status``. ``[mod]`` is a module name (``ssh``, ``ftp``, ``http``, ``modbus``, ``mqtt``, ``telnet``, ``cve-2026-24061``, ``cve-2021-41773``) or ``all`` (default)
    * -
      - ``revoke <name>``
-     - Revoke agent certificate and unregister
+     - Revoke the sensor certificate (CRL) and unregister the sensor
    * -
-     - ``agent-logs <name> [n]``
-     - Show logs from a specific agent
+     - ``sensor-logs <name> [n]``
+     - Show the latest events from a specific sensor
    * - **Certificates**
      - ``certs list``
      - List all issued certificates with expiry
    * -
      - ``certs renew <name>``
-     - Renew an agent certificate
+     - Renew a sensor certificate
    * - **Modules**
      - ``modules``
      - List available honeypot module types
@@ -91,18 +91,18 @@ Manager CLI
      - ``clear``, ``banner``, ``version``, ``exit``
      - Console utilities
 
-Agent CLI
----------
+Sensor CLI
+----------
 
 .. code-block:: bash
 
-   cd agent/
-   ./melissae-agent.sh
-   agent:my-agent [6 active] >
+   cd sensor/
+   ./melissae-sensor.sh
+   sensor:my-sensor [6 active] >
 
 .. note::
 
-   The agent name (e.g. ``my-agent``) is set during enrollment and matches the CN of the agent's TLS certificate. The number in brackets shows running honeypot containers. Before enrollment it displays as ``agent:?``.
+   The sensor name (e.g. ``my-sensor``) is set during enrollment and matches the CN of the sensor's TLS certificate. The number in brackets shows the running honeypot containers. Before enrollment the prompt shows ``sensor:?``.
 
 .. list-table::
    :header-rows: 1
@@ -116,7 +116,7 @@ Agent CLI
      - Show all containers + daemon status
    * -
      - ``start [module|all]``
-     - Start honeypots + agent daemon
+     - Apply the egress firewall, start the honeypots and the sensor daemon
    * -
      - ``stop [module|all]``
      - Stop modules
@@ -125,34 +125,37 @@ Agent CLI
      - Restart all services
    * -
      - ``build``
-     - Rebuild containers
+     - Rebuild the honeypot images without cache
    * -
      - ``update``
-     - Stop modules and daemon, ``git pull --ff-only``, rebuild honeypot containers without cache, then prompt to restart enabled modules
+     - Stop modules and daemon, ``git pull --ff-only``, rebuild the honeypot images without cache, then prompt to restart enabled modules
    * - **Modules**
      - ``list``
-     - List available modules with status
+     - List available modules with their state
    * -
      - ``enable <module>``
-     - Enable a module in configuration
+     - Enable a module (warns when its port conflicts with another enabled module)
    * -
      - ``disable <module>``
-     - Disable a module in configuration
+     - Disable a module
    * - **Monitoring**
      - ``buffer``
-     - Show SQLite buffer status (pending, size)
+     - Show the SQLite buffer status (pending events, size)
    * -
      - ``test-connection``
-     - Test mTLS connectivity to manager
+     - Test mTLS connectivity to the manager
    * -
      - ``logs <module> [n]``
-     - Show local raw logs for a module
+     - Show the local raw logs of a module
    * -
      - ``daemon-log [n]``
-     - Show agent daemon log
+     - Show the sensor daemon log
    * - **Management**
-     - ``install <url> <token>``
-     - Install agent and enroll with manager
+     - ``install <url> <token> <pin>``
+     - Install the sensor and enroll it with the manager (copy the line printed by ``enroll``)
+   * -
+     - ``firewall [status|apply]``
+     - Show or re-apply the egress firewall of the shell honeypots
    * - **Shell**
      - ``clear``, ``banner``, ``version``, ``exit``
      - Console utilities

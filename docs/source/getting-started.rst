@@ -4,25 +4,25 @@ Getting Started
 Prerequisites
 -------------
 
-Both the manager and agent servers must run a **Debian-based** Linux distribution (Debian, Ubuntu).
+Both the manager and the sensors must run a **Debian-based** Linux distribution (Debian, Ubuntu).
 
-The manager installation will automatically install:
+The manager installation automatically installs:
 
 - ``ca-certificates``, ``curl``, ``cron``
 - ``openssl`` (PKI generation)
-- ``apache2-utils`` (``htpasswd`` for dashboard basic-auth)
-- ``python3-pymongo``, ``python3-yaml`` (interaction with MongoDB and YAML rules from cron scripts)
+- ``apache2-utils`` (``htpasswd`` for the dashboard login)
+- ``python3-pymongo``, ``python3-yaml`` (used by the cron scripts)
 - Docker CE + Docker Compose plugin (if not already present)
 
-The agent installation will automatically install:
+The sensor installation automatically installs:
 
-- ``ca-certificates``, ``curl``, ``jq``, ``openssl``, ``python3``
-- `uv <https://docs.astral.sh/uv/>`_ (modern Python package manager)
+- ``ca-certificates``, ``curl``, ``jq``, ``openssl``, ``python3``, ``iptables``
+- `uv <https://docs.astral.sh/uv/>`_ (Python package manager)
 - Docker CE + Docker Compose plugin (if not already present)
 
 .. note::
 
-   Both machines need **root access** (``sudo``) — the install scripts configure system services (Docker, SSH, cron).
+   Both machines need **root access** (``sudo``): the install scripts configure system services (Docker, SSH, cron, systemd, iptables).
 
 Manager Installation
 --------------------
@@ -44,9 +44,9 @@ Launch the interactive console and run ``install``:
 
 The installer performs the following steps:
 
-1. **System packages** — Installs prerequisites via ``apt-get`` (Docker, OpenSSL, ``python3-pymongo``, ``python3-yaml``, ``apache2-utils``, ``cron``).
+1. **System packages**: installs the prerequisites listed above.
 
-2. **PKI initialization** — Prompts for the Certificate Authority identity (this CN appears in every TLS certificate — prefer a neutral name to avoid revealing the deployment as a honeypot):
+2. **PKI initialization**: prompts for the Certificate Authority identity. This CN appears in every TLS certificate, so prefer a neutral name that does not reveal the deployment as a honeypot:
 
    .. code-block:: text
 
@@ -55,11 +55,11 @@ The installer performs the following steps:
 
    The installer then generates:
 
-   - CA key: ECDSA P-384, stored in ``pki/ca/ca.key`` (mode 600)
-   - CA certificate: 10-year validity, subject built from your inputs (``CN``, optional ``O``)
-   - An OpenSSL config (``pki/ca/openssl.cnf``), serial file, and index for future cert issuance
+   - the CA key: ECDSA P-384, stored in ``pki/ca/ca.key`` (mode 600);
+   - the CA certificate: 10-year validity, subject built from your inputs (``CN``, optional ``O``);
+   - an OpenSSL configuration, serial file, index and an empty CRL for future issuance and revocation.
 
-3. **Manager certificate** — The installer detects the machine's IP and hostname, then asks:
+3. **Manager certificate**: the installer detects the machine's IP and hostname, then asks:
 
    .. code-block:: text
 
@@ -69,26 +69,22 @@ The installer performs the following steps:
 
       Public FQDN or IP (e.g. manager.example.com) [192.168.1.10]:
 
-   A dual-purpose (client + server) certificate is generated with SANs covering the FQDN/IP entered, the detected IP (when distinct), ``localhost``, and ``127.0.0.1``.
+   A client + server certificate is generated with SANs covering the FQDN or IP entered, the detected IP (when different), ``localhost`` and ``127.0.0.1``.
 
-4. **Dashboard credentials** — Prompts for a username (default: ``melissae``) and password, saved to ``dashboard/conf/htpasswd`` using bcrypt (``htpasswd -Bic``, the password is read from stdin and never appears on the command line).
+4. **Dashboard credentials**: prompts for a username (default: ``melissae``) and a password, saved to ``dashboard/conf/htpasswd`` with bcrypt. The password is read from stdin and never appears on the command line.
 
-5. **Inspektor (optional)** — Asks whether to enable the AI analyst. Answer ``N`` (default) to skip it; you can enable it later with the ``inspektor`` command. See `Enabling Inspektor (optional)`_ below.
+5. **Inspektor (optional)**: asks whether to enable the AI analyst. Answer ``N`` (default) to skip it; you can enable it later with the ``inspektor`` command. See `Enabling Inspektor (optional)`_ below.
 
-6. **Cron jobs** — Three scheduled tasks are added to the system crontab (rule engine, health poller, log purge). See :ref:`Scheduled Jobs <scheduled-jobs>` in the Architecture page for the full schedule.
+6. **Cron jobs**: adds three scheduled tasks to the user's crontab (rule engine, health poller, log purge). See :ref:`Scheduled Jobs <scheduled-jobs>`.
 
-After installation, add your user to the Docker group and apply the changes immediately:
+After installation, add your user to the Docker group and apply the change:
 
 .. code-block:: bash
 
    sudo usermod -aG docker $USER
    newgrp docker
 
-.. note::
-
-   ``newgrp docker`` activates the group in the current shell session without requiring a full re-login. Alternatively, log out and log back in.
-
-Then start the manager stack (MongoDB + Flask API + Nginx/Dashboard):
+Then start the manager stack:
 
 .. code-block:: text
 
@@ -111,89 +107,90 @@ This brings up 3 containers:
      - Flask REST API (local only)
    * - ``melissae_dashboard``
      - 0.0.0.0:443, 0.0.0.0:8443
-     - Nginx — serves dashboard (:443) and terminates mTLS ingestion (:8443)
+     - Nginx: serves the dashboard (:443) and terminates mTLS for the sensors (:8443)
 
 .. note::
 
-   A fourth optional container, ``melissae_inspektor`` (internal port ``8088``), is
-   added when the AI analyst is enabled via the ``inspektor`` command. See
-   `Enabling Inspektor (optional)`_ below.
+   A fourth, optional container, ``melissae_inspektor`` (internal port ``8088``), is added when the AI analyst is enabled. See `Enabling Inspektor (optional)`_ below.
 
 
-Agent Enrollment
-----------------
+Sensor Enrollment
+-----------------
 
-Enrollment is a two-step process: generate a token on the manager, then use it on the agent.
+Enrollment takes two steps: generate a token on the manager, then use it on the sensor.
 
 Step 1: Generate the token (manager)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 .. code-block:: text
 
-   manager [3 active] > enroll my-agent 192.168.1.50
+   manager [3 active] > enroll my-sensor 192.168.1.50
 
 This command:
 
-- Validates the agent name (alphanumeric, hyphens, underscores only)
-- Generates a dual-purpose certificate for the agent (SANs: agent host, localhost, 127.0.0.1)
-- Creates a one-time enrollment token (64 hex chars, stored in MongoDB, **10-minute TTL**)
-- Registers the agent in MongoDB with ``pending`` status
+- validates the sensor name (letters, digits, hyphens and underscores only);
+- generates a client + server certificate for the sensor (SANs: sensor host, ``localhost``, ``127.0.0.1``);
+- creates a one-time enrollment token (64 hex characters, **10-minute TTL**);
+- registers the sensor in MongoDB with the ``pending`` status.
 
-The output gives you the exact command to run on the agent:
+It prints the exact command to run on the sensor:
 
 .. code-block:: text
 
    [✓] Enrollment token generated (expires in 10 minutes)
 
-      Run this on the agent:
+      Run this on the sensor:
 
-      ./melissae-agent.sh install https://<manager-ip>:8443 a1b2c3d4...
+      ./melissae-sensor.sh install https://192.168.1.10:8443 a1b2c3d4... sha256//AbCd...=
 
-Step 2: Install on the agent
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+The last argument is the **pin** of the manager's public key. The sensor refuses to enroll with a server whose key does not match it, which protects the enrollment against interception.
 
-On the **agent server**, clone the repository:
+Step 2: Install the sensor
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+On the **sensor server**, clone the repository:
 
 .. code-block:: bash
 
    git clone https://github.com/ilostmypassword/Melissae.git
-   cd Melissae/agent/
-   chmod +x melissae-agent.sh
+   cd Melissae/sensor/
+   chmod +x melissae-sensor.sh
 
-Launch the interactive console and run the install command with the manager URL and token:
+Launch the console and paste the ``install`` line printed by ``enroll``:
 
 .. code-block:: bash
 
-   ./melissae-agent.sh
-   agent:? [0 active] > install https://192.168.1.10:8443 a1b2c3d4...
+   ./melissae-sensor.sh
+   sensor:? [0 active] > install https://192.168.1.10:8443 a1b2c3d4... sha256//AbCd...=
 
 .. danger::
 
-   The agent installer will randomize your SSH port to a value between 20000 and 30000. **Note this port carefully** — it will be displayed at the end of the installation. You will need it to reconnect via SSH to the agent server.
+   Unless the admin SSH port was already moved off 22, the installer moves it to a random port between 20000 and 30000, so that port 22 is free for the SSH honeypot. **Write this port down**: it is displayed at the end of the installation and you need it to reconnect to the server.
 
-The agent installer performs the following steps:
+The sensor installer performs the following steps:
 
-1. **System packages** — Installs ``ca-certificates``, ``curl``, ``jq``, ``openssl``, ``python3``.
+1. **System packages**: installs the prerequisites listed above.
 
-2. **Python environment** — Installs `uv <https://docs.astral.sh/uv/>`_, creates a virtual environment in ``daemon/.venv``, installs dependencies (``requests``, ``pyyaml``).
+2. **Python environment**: installs uv, creates a virtual environment in ``daemon/.venv`` and installs the daemon's dependencies.
 
-3. **Docker** — Installs Docker CE + Compose plugin if not already present.
+3. **Docker**: installs Docker CE + the Compose plugin if not already present.
 
-4. **Enrollment** — Sends ``POST /api/enroll`` with the one-time token to the manager (insecure TLS — CA not yet known). The JSON response contains the fields ``agent_id``, ``ca_crt``, ``agent_crt``, and ``agent_key`` (all base64-encoded where applicable). Certificates are saved in ``agent/certs/`` with key permissions set to 600. The agent status switches from ``pending`` to ``enrolled`` on the manager.
+4. **Enrollment**: sends ``POST /api/enroll`` with the one-time token, after checking the manager's public key against the pin. The response contains the sensor certificate, its key and the CA certificate, saved in ``sensor/certs/`` (key mode 600). The installer checks that the certificate is signed by the CA and matches the key. On the manager, the sensor switches from ``pending`` to ``enrolled``.
 
-5. **Configuration** — Generates ``daemon/config.yml`` with all paths and settings:
+5. **Configuration**: writes ``sensor/config/config.yml`` (mode 600):
 
    .. code-block:: yaml
 
-      agent_id: "my-agent"
+      sensor_id: "my-sensor"
 
       manager:
         url: "https://192.168.1.10:8443"
-        ca_cert: "/path/to/certs/ca.crt"
+        ca_cert: "/path/to/sensor/certs/ca.crt"
+        expected_cn: "192.168.1.10"
 
-      agent:
-        cert: "/path/to/certs/agent.crt"
-        key: "/path/to/certs/agent.key"
+      sensor:
+        cert: "/path/to/sensor/certs/sensor.crt"
+        key: "/path/to/sensor/certs/sensor.key"
         health_port: 8444
 
       push:
@@ -202,8 +199,11 @@ The agent installer performs the following steps:
         retry_max_seconds: 300
 
       buffer:
-        db_path: "/path/to/data/buffer.db"
+        db_path: "/path/to/sensor/data/buffer.db"
         max_size_mb: 512
+
+      logs_dir: "/path/to/sensor/logs"
+      state_path: "/path/to/sensor/data/parser_state.json"
 
       modules:
         ssh:
@@ -227,126 +227,142 @@ The agent installer performs the following steps:
         cve-2026-24061:
           enabled: false
           log_path: "cve/CVE-2026-24061/auth.log"
+        cve-2021-41773:
+          enabled: false
+          log_path: "cve/CVE-2021-41773/access.log"
 
-   By default, all native modules are enabled and the CVE module is disabled.
+   The native modules are enabled by default and the CVE decoys are disabled. ``expected_cn`` is the CN of the manager certificate: the sensor only accepts remote commands from it.
 
-6. **mTLS test** — Sends a test ``POST /api/ingest`` to the manager with the new certificates. An HTTP 400 or 405 response confirms the mTLS channel is functional.
+6. **mTLS test**: sends a test request to ``/api/ingest`` with the new certificate. An HTTP 400 or 405 confirms that the mTLS channel works.
 
-7. **SSH hardening** — A random port (20000–30000) replaces port 22 in ``/etc/ssh/sshd_config``. You are asked whether to restart SSH immediately. **Reconnect on the new port after installation.**
+7. **Egress firewall**: installs an iptables chain that drops every connection opened from the shell honeypots' network (``melissae-sh0``), so an attacker cannot use them to attack other hosts. On systemd hosts, two units are installed: ``melissae-egress.service`` re-applies the firewall at boot, before Docker, and ``melissae-sensor.service`` runs the daemon.
+
+8. **Admin SSH port**: see the warning above. You are asked whether to restart SSH immediately.
 
 
 Configuring Modules
 -------------------
 
-Before starting the agent, review ``daemon/config.yml`` to enable/disable modules. You can also use the CLI:
+Review the modules before starting the sensor:
 
 .. code-block:: text
 
-   agent:my-agent [0 active] > list              # See available modules
-   agent:my-agent [0 active] > disable modbus     # Disable a module
-   agent:my-agent [0 active] > enable cve-2026-24061  # Enable a CVE module
+   sensor:my-sensor [0 active] > list                    # Available modules and their state
+   sensor:my-sensor [0 active] > disable modbus           # Disable a module
+   sensor:my-sensor [0 active] > enable cve-2021-41773    # Enable a CVE decoy
 
 .. warning::
 
-   Modules that bind the same host port cannot run together. For example, ``telnet`` (port 23) and ``cve-2026-24061`` (port 23) conflict — the CLI will reject the combination.
+   Modules that bind the same host port cannot run together: ``telnet`` and ``cve-2026-24061`` both use port 23. ``enable`` warns about the conflict and ``start`` refuses to run until one of them is disabled.
 
 .. warning::
 
-   The CVE module (``cve-2026-24061``) reproduces a real vulnerability. Deploy it only on machines that are **fully isolated** from your production infrastructure. It runs with ``pids_limit: 64``, ``mem_limit: 128m``, and a dedicated Docker network (``172.30.0.0/24``).
+   The CVE decoys reproduce real vulnerabilities and give the attacker code execution inside their container. Deploy them only on machines **fully isolated** from your production infrastructure. They run with dropped capabilities, a read-only root filesystem, resource limits and on the isolated ``melissae_shells`` network (``172.30.1.0/24``), without outbound access.
 
 Starting Services
 -----------------
 
-**Manager** — starts MongoDB, Flask API, and the Nginx/Dashboard container:
+**Manager**: starts MongoDB, the Flask API and the Nginx/dashboard container.
 
 .. code-block:: text
 
    manager [0 active] > start
 
-**Agent** — starts the enabled honeypot containers and the agent daemon (log parser + push):
+**Sensor**: applies the egress firewall, then starts the enabled honeypots and the sensor daemon.
 
 .. code-block:: text
 
-   agent:my-agent [0 active] > start
+   sensor:my-sensor [0 active] > start
 
-The agent daemon runs as a background process on the host (not in Docker). It:
+The shell honeypots are never started if the egress firewall cannot be applied. The sensor daemon runs on the host (through ``melissae-sensor.service`` when systemd is available, otherwise in the background with ``nohup``). It:
 
-- Parses raw logs from honeypot containers (incremental, hash-based deduplication)
-- Buffers parsed entries in a local SQLite database (up to 512 MB)
-- Pushes batches (up to 500 entries) to ``POST /api/ingest`` every 10 seconds via mTLS
-- Exposes a health endpoint on port 8444 for the manager to poll
-- Falls back to exponential backoff (up to 5 minutes) if the manager is unreachable
+- parses the raw logs of the honeypots (incremental, hash-based deduplication);
+- buffers the events in a local SQLite database (up to 512 MB);
+- pushes batches (up to 500 events) to ``POST /api/ingest`` every 10 seconds over mTLS;
+- exposes the health and command endpoint on port 8444 for the manager;
+- backs off exponentially (up to 5 minutes) when the manager is unreachable.
 
 Accessing the Dashboard
 -----------------------
 
-The dashboard is served over HTTPS on port 443 using the manager's self-signed TLS certificate:
+The dashboard is served over HTTPS on port 443 with the manager's certificate:
 
 .. code-block:: text
 
    https://<manager-ip>/
 
-Authenticate with the credentials set during ``install``. Your browser will show a security warning because the certificate is signed by Melissae's internal CA — this is expected. You can import ``pki/ca/ca.crt`` into your browser's trust store to suppress the warning.
+Sign in with the credentials set during ``install``. Your browser shows a security warning because the certificate is signed by Melissae's internal CA; import ``pki/ca/ca.crt`` into your browser's trust store to remove it.
 
 .. note::
 
-   Port **8443** is reserved for mTLS-authenticated agent traffic (ingestion and enrollment). Do not use it for browser access.
+   Port **8443** is reserved for the sensors (enrollment and ingestion). Do not use it in a browser.
 
 .. tip::
 
-   After starting the agent, verify that it registered successfully on the manager:
+   After starting the sensor, check that it registered on the manager:
 
    .. code-block:: text
 
-      manager [3 active] > agents
+      manager [3 active] > sensors
 
-   The agent goes through the following statuses:
+   A sensor goes through the following statuses:
 
-   - ``pending`` — the token was generated, the agent has not enrolled yet.
-   - ``enrolled`` — the agent completed ``/api/enroll``, but the manager has not polled it yet.
-   - ``healthy`` / ``degraded`` / ``unreachable`` — written by the health poller (``scripts/health_poller.py``, run every minute by cron), which queries ``GET https://<agent>:8444/health`` over mTLS. The status is **not** updated by log pushes.
+   - ``pending``: the token was generated, the sensor has not enrolled yet.
+   - ``enrolled``: the sensor completed ``/api/enroll``, the manager has not polled it yet.
+   - ``healthy`` / ``degraded`` / ``unreachable``: written by the health poller (``scripts/health_poller.py``, every minute), which queries ``GET https://<sensor>:8444/health`` over mTLS. Log pushes do **not** update the status.
 
-   The agent should therefore turn ``healthy`` within about a minute after the daemon is started. If it stays ``unreachable``, see :ref:`agent-unreachable`.
+   The sensor should turn ``healthy`` within about a minute after the daemon starts. If it stays ``unreachable``, see :ref:`sensor-unreachable`.
 
-.. image:: dashboard-overview.png
-   :alt: Dashboard after first deployment
+.. image:: overview.png
+   :alt: Dashboard overview
    :align: center
 
-.. _agent-unreachable:
+.. _sensor-unreachable:
 
-Troubleshooting an unreachable agent
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Troubleshooting an unreachable sensor
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Two network flows must be open:
 
-- **Agent → manager**: TCP ``8443`` (ingestion and enrollment).
-- **Manager → agent**: TCP ``8444`` (health polling), towards the agent's **public IP**.
+- **Sensor → manager**: TCP ``8443`` (enrollment and ingestion).
+- **Manager → sensor**: TCP ``8444`` (health and commands), towards the sensor's **public IP**.
 
-On cloud providers (AWS security group, Lightsail firewall, …), allow the manager's **public** IP on port ``8444`` of the agent, not its private IP.
+On cloud providers (AWS security group, Lightsail firewall…), allow the manager's **public** IP on port ``8444`` of the sensor, not its private IP.
 
-You can run the poller by hand on the manager to see the exact error:
+Run the poller by hand on the manager to see the exact error:
 
 .. code-block:: bash
 
    python3 scripts/health_poller.py
 
-- ``timed out`` — a firewall is dropping the traffic.
-- ``Connection refused`` — the network path is open but the agent daemon is stopped; start it with ``start`` on the agent.
+- ``timed out``: a firewall drops the traffic.
+- ``Connection refused``: the path is open but the sensor daemon is stopped; run ``start`` on the sensor.
+
+On the sensor, ``test-connection`` checks the mTLS channel to the manager and ``daemon-log`` shows the daemon's own log.
+
+.. _upgrading-to-2-8:
+
+Upgrading to 2.8
+----------------
+
+v2.8 is a clean break from v2.7. Plan a fresh installation rather than an in-place update:
+
+- **Agents are now sensors.** The ``agent/`` folder is now ``sensor/``, ``melissae-agent.sh`` is now ``melissae-sensor.sh``, the CLI commands are ``sensors``, ``sensor-exec`` and ``sensor-logs``, and the API and the database use ``sensor_id``. Install every sensor again from ``sensor/`` and enroll it with a new token. Events stored by 2.7 are not linked to a sensor.
+- **Enrollment takes a third argument**, the manager pin printed by ``enroll``.
+- **Rebuild the module images** (``stop``, ``build``, then ``start`` on each sensor) to get the hardened SSH and Telnet modules and the new ``cve-2021-41773`` decoy.
+- **The dashboard API is rate limited** and answers ``429`` over the limit (see :doc:`architecture`). Scripts that poll the API should retry with a delay.
+- **Old dashboard links still work**: ``/threats``, ``/map``, ``/rules`` and ``/stats/*`` redirect to the new pages.
 
 Enabling Inspektor (optional)
 -----------------------------
 
-**Inspektor** is the optional AI threat analyst. It is **disabled by default** and
-requires AWS Bedrock credentials with model access. Enable it at any time from the
-manager CLI:
+**Inspektor** is the optional AI threat analyst. It is **disabled by default** and requires AWS Bedrock credentials with model access. Enable it at any time from the manager CLI:
 
 .. code-block:: text
 
    manager [3 active] > inspektor
 
-The command prompts for your AWS credentials, region and Bedrock model id, saves
-them to the manager ``.env`` file (``chmod 600``) with the ``inspektor`` Docker
-Compose profile, then builds and starts the ``melissae_inspektor`` container:
+The command prompts for your AWS credentials, region and Bedrock model ID, saves them to the manager ``.env`` file (mode 600) with the ``inspektor`` Docker Compose profile, then builds and starts the ``melissae_inspektor`` container:
 
 .. code-block:: text
 
@@ -357,13 +373,8 @@ Compose profile, then builds and starts the ``melissae_inspektor`` container:
    AWS Region [us-east-1]:
    Bedrock Model ID [anthropic.claude-3-5-sonnet-20240620-v1:0]:
 
-Running ``inspektor`` again lets you reconfigure or disable it. Once configured, the
-**Inspektor** page offers chat and on-demand threat briefings (until then it shows
-a setup guide). See :doc:`inspektor` for the full reference.
+Run ``inspektor`` again to reconfigure or disable it. Until it is configured, the **Inspektor** page shows a setup guide. See :doc:`inspektor` for the full reference.
 
 .. note::
 
-   The Inspektor service listens on port ``8088`` on the internal Docker network
-   only and is reached exclusively through the manager API proxy — it is never
-   exposed externally.
-
+   The Inspektor service listens on port ``8088`` on the internal Docker network only and is reached exclusively through the manager API. It is never exposed.

@@ -17,8 +17,7 @@ actually retrieves; it never writes to the database and never invents indicators
    Inspektor is **disabled by default**. It requires AWS Bedrock credentials with
    model access and is enabled through the manager CLI ``inspektor`` command. See
    :ref:`enabling-inspektor` below. Until it is configured, the dashboard shows a
-   short setup guide on the Inspektor page instead of the chat, and the Briefing
-   card on the home page stays hidden.
+   short setup guide on the Inspektor page instead of the chat.
 
 ----
 
@@ -59,7 +58,7 @@ easy to audit and tune:
    prompts/system.md  ──indexes──▶  skills/*.md  ──point to──▶  tool calls
 
 - **System prompt** (``prompts/system.md``) — carries the full Melissae framework
-  context (architecture, data model, scoring and verdicts, the catalog of the 14
+  context (architecture, data model, scoring and verdicts, the catalog of the 18
   detection rules), the security rules, and a compact **skill index**.
 - **Skills** (``skills/*.md``) — one short procedure per task. Skills are **loaded
   on demand**: only a one-line index sits in the base prompt, and Inspektor pulls
@@ -84,8 +83,8 @@ easy to audit and tune:
    * - ``log-hunting``
      - Pivoting on a specific indicator across the raw logs, including activity
        beyond the tracked threats.
-   * - ``agent-health``
-     - Questions about the sensor fleet — agents, coverage and gaps.
+   * - ``sensor-health``
+     - Questions about the sensor fleet: sensors, coverage and gaps.
    * - ``campaign-correlation``
      - Several IPs seem to work together (botnet, same actor, shared tooling).
    * - ``mitre-mapping``
@@ -101,10 +100,11 @@ Tools
 Inspektor only has **read-only** access to MongoDB. Its tools mirror the same data
 the dashboard consumes: global statistics, a raw-log overview (the ground-truth
 superset of all observed sources, including those not yet scored), threat lists
-and per-IP details, killchain timelines, recent alerts, log search, and agent
+and per-IP details (including the analyst note written on the attacker's
+profile), killchain timelines, recent alerts, log search, and sensor
 health — plus the ``get_skill`` loader that fetches a skill procedure on demand.
 The nine tools are ``get_global_stats``, ``list_threats``, ``get_threat``,
-``get_killchain``, ``get_recent_alerts``, ``search_logs``, ``get_agents``,
+``get_killchain``, ``get_recent_alerts``, ``search_logs``, ``get_sensors``,
 ``get_log_overview`` and ``get_skill``.
 
 .. _enabling-inspektor:
@@ -196,7 +196,7 @@ could not process this request"*. The actual cause is in the container logs
      - The model requires an inference profile. Use the region-prefixed ID
        (for example ``us.anthropic.…``).
 
-Neither agents nor logs are required for Inspektor to answer: these errors come
+Neither sensors nor logs are required for Inspektor to answer: these errors come
 from the Bedrock side (model access or model ID), not from the data.
 
 Using Inspektor
@@ -214,5 +214,5 @@ Bedrock credentials, click **Check again**) instead of the chat.
   step, the tool that was called, its input arguments and the (truncated) output
   Inspektor observed, so its conclusions remain fully auditable.
 - **Generate report** — produce a full threat briefing over the whole honeypot
-  network, surfaced on the dashboard home (only once Inspektor is configured) and
-    **exportable to PDF**.
+  network, **exportable to PDF**. The latest briefing is stored and shown again
+  when you come back to the page.

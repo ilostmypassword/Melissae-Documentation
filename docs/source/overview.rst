@@ -1,9 +1,13 @@
 Overview
 ========
 
-Melissae is a distributed, modular honeypot framework built to emulate real-world network services. It uses a **manager/agent architecture** secured by **mTLS (mutual TLS)** to deploy honeypot sensors across multiple machines, while centralizing analysis, rule-based alerting, and visualization on a single manager node.
+Melissae is a distributed, modular honeypot framework built to emulate real-world network services. It uses a **manager/sensor architecture** secured by **mTLS (mutual TLS)**: sensors run the honeypots on as many machines as you need, while analysis, rule-based alerting and visualization stay on a single manager.
 
-Each service module runs in its own container, enabling flexible deployment and isolated execution. Agents parse logs locally and push normalized JSON to the manager over encrypted channels. The manager stores data in MongoDB, runs a **rule-based alerting engine** that evaluates declarative YAML detection rules against ingested logs, and serves a React dashboard.
+Each honeypot module runs in its own container. Sensors parse logs locally and push normalized JSON to the manager over encrypted channels. The manager stores data in MongoDB, runs a **rule-based alerting engine** that evaluates declarative YAML detection rules against the ingested events, and serves a React dashboard built for investigation.
+
+.. image:: overview.png
+   :alt: Overview page of the dashboard
+   :align: center
 
 ----
 
@@ -12,51 +16,52 @@ Key Features
 
 .. rubric:: Distributed Architecture
 
-Deploy honeypot agents across multiple machines. Each agent runs honeypot modules, parses logs locally, and pushes normalized data to a central manager over mTLS-secured channels.
+Deploy sensors on as many machines as you need. Each sensor runs honeypot modules, parses logs locally, buffers them in SQLite and pushes them to the manager over mTLS.
 
-.. rubric:: Mutual TLS Security
+.. rubric:: Zero-Trust Enrollment
 
-All agent-to-manager communications are authenticated with mutual TLS using an internal PKI (ECDSA P-384, auto-signed CA). Agent enrollment is handled through one-time tokens with a 10-minute TTL.
+All sensor-to-manager communications are authenticated with mutual TLS using an internal PKI (ECDSA P-384, self-signed CA). A sensor enrolls with a one-time token (10-minute TTL) and the **fingerprint of the manager's public key**, so it refuses to enroll with any other server. Certificates can be renewed and revoked (CRL).
 
-.. rubric:: Modular Service Support
+.. rubric:: Honeypot Modules
 
-Configure each agent to expose up to 7 services simultaneously (Web, SSH, FTP, Telnet, Modbus/ICS, MQTT, plus a CVE category). Alongside standard honeypot modules, Melissae supports **CVE-specific modules** — purpose-built containers reproducing real vulnerabilities to detect targeted exploitation attempts. See :doc:`contributing` for guidance on writing new modules.
+Eight modules ship with v2.8: Web (Nginx + Apache), SSH, FTP, Telnet, Modbus/ICS and MQTT, plus two **CVE decoys** that reproduce real vulnerabilities to catch targeted exploitation:
 
-.. rubric:: Centralized Management Dashboard
+- ``cve-2026-24061``: GNU inetutils telnetd authentication bypass (root shell).
+- ``cve-2021-41773``: Apache 2.4.49 path traversal and CGI command execution (CVE-2021-41773 / CVE-2021-42013), based on `vulhub <https://github.com/vulhub/vulhub/tree/master/httpd/CVE-2021-41773>`_.
 
-Monitor and manage your honeypot fleet through a modern React dashboard:
+Modules that hand out a shell run on an isolated Docker network whose outbound traffic is dropped by an egress firewall, and their logs are kept out of the attacker's reach. See :doc:`modules`.
+
+.. rubric:: Investigation Dashboard
 
 .. list-table::
    :widths: 30 70
    :header-rows: 0
 
-   * - **Real-time Overview**
-     - Auto-refreshing stat cards, charts and topology with trend indicators vs the previous 24h.
-   * - **Agent Fleet Monitoring**
-     - Per-agent health, module states, buffer occupancy and last push time.
-   * - **Rule-Based Alerting**
-     - Declarative YAML rule engine (14 built-in rules) feeding a dedicated Alerts page with grouping, severity/status filters and bulk actions.
-   * - **Threat Intelligence**
-     - Per-IP 0–100 verdicts, killchain timeline grouped by protocol and STIX 2.1 export.
-   * - **Inspektor AI Threat Analyst**
-     - Optional **Inspektor** agent (AWS Bedrock + LangChain) for on-demand chat and exportable threat briefings, grounded strictly in retrieved data.
-   * - **GeoIP Attack Map**
-     - Interactive world map of attack origins with country breakdown, automatically adapting to private vs public IP mixes.
-   * - **Log Search (MQL)**
-     - Melissae Query Language with logical operators, sortable / paginated tables and JSON export.
-   * - **Activity & Attacker Statistics**
-     - Dedicated pages for traffic patterns and per-attacker breakdowns (top IPs, credentials, user-agents).
-   * - **Automated Hygiene**
-     - Non-destructive scheduled purge: recycles idle benign threat documents (rebuilt automatically from the logs on the next run) and trims logs older than the retention window (30 days by default).
+   * - **Overview**
+     - Key figures with trends vs the previous 24h, new alerts, live sensor topology and activity charts.
+   * - **Alerts**
+     - Keyboard-driven triage queue grouped by rule and source, "new since last visit" filter, bulk acknowledge / resolve, and the read-only catalog of the 18 detection rules.
+   * - **Attackers**
+     - Verdict list with STIX 2.1 export, GeoIP attack map and insights (credentials, HTTP paths, user agents, countries).
+   * - **Attacker profile**
+     - Why this verdict, activity timeline, **shell session replay** with tagged commands, extracted IOCs, credentials tried and a shared analyst note.
+   * - **Search**
+     - Server-side search in the Melissae Query Language (MQL) with logical operators and JSON export.
+   * - **Sensors**
+     - Fleet health, modules, unsent logs and egress firewall status per sensor.
+   * - **Inspektor**
+     - Optional AI threat analyst (AWS Bedrock + LangChain) with chat and PDF threat briefings.
 
-See :doc:`dashboard` for the full per-page breakdown.
+A sensor and period selector scopes every page, and ``Ctrl+K`` (``⌘+K`` on macOS) opens a command palette. See :doc:`dashboard` for the full per-page breakdown.
+
+.. rubric:: Rule-Based Scoring
+
+18 YAML detection rules rate each attacker from 0 to 100 (benign · suspicious · malicious). Every point of a verdict can be traced back to a rule. See :doc:`scoring`.
 
 .. rubric:: Inspektor AI Threat Analyst
 
-An optional AI analyst, **Inspektor**, runs on the manager on demand. Built on AWS
-Bedrock and LangChain, it investigates the live honeypot data through read-only
-tools, answers questions in a built-in chat, and produces SOC-ready threat
-briefings exportable to PDF. It loads task-specific *skills* only when needed and
-answers strictly from retrieved data. See :doc:`inspektor`.
+An optional AI analyst, **Inspektor**, runs on the manager on demand. Built on AWS Bedrock and LangChain, it investigates the live honeypot data through read-only tools, answers questions in a built-in chat, and produces SOC-ready threat briefings exportable to PDF. See :doc:`inspektor`.
 
+.. rubric:: Automated Hygiene
 
+A non-destructive scheduled purge recycles idle benign threat documents (rebuilt from the logs on the next run) and trims logs older than the retention window (30 days by default).

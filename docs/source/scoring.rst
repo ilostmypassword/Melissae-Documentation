@@ -1,12 +1,12 @@
 Scoring & Alerting
 ==================
 
-Starting with **v2.2**, Melissae replaces the continuous weighted-signal scoring engine with a **rule-based alerting engine**. Detection logic lives in declarative YAML rules under ``rules/``, and each observed IP's verdict is computed by summing, for every matching rule, a **base severity plus a logarithmic boost on the number of alerts emitted by that rule** over a rolling 90-day window, capped at 100. The logarithmic growth keeps the *Suspicious* band reachable and prevents a single repeating low-severity rule from collapsing instantly into *Malicious*.
+Melissae scores attackers with a **rule-based alerting engine**. Detection logic lives in declarative YAML rules under ``rules/``, and each observed IP's verdict is computed by summing, for every matching rule, a **base severity plus a logarithmic boost on the number of alerts emitted by that rule** over a rolling 90-day window, capped at 100. The logarithmic growth keeps the *Suspicious* band reachable and prevents a single repeating low-severity rule from collapsing instantly into *Malicious*.
 
 Scale & Verdicts
 -----------------
 
-Scores still use a **0–100 scale**. Verdict thresholds are unchanged:
+Scores use a **0–100 scale**:
 
 .. list-table::
    :header-rows: 1
@@ -41,7 +41,7 @@ Each rule is a YAML file under ``rules/`` (one file per rule, named ``MLSxxx.yml
    enabled: true
    schedule: "*/1 * * * *"
    lookback: 1m
-   mql: 'protocol:ssh AND action:Failed'
+   mql: 'protocol:ssh AND action:Failed AND NOT kind:command'
    group_by: ip
    threshold: 3
    score: 40
@@ -80,11 +80,11 @@ Each rule is a YAML file under ``rules/`` (one file per rule, named ``MLSxxx.yml
 Built-in Rules
 --------------
 
-Fourteen rules ship with v2.7, covering the signals previously hard-coded in the scoring engine:
+Eighteen rules ship with v2.8:
 
 .. list-table::
    :header-rows: 1
-   :widths: 10 38 12 8 32
+   :widths: 10 40 12 8 30
 
    * - ID
      - Detection
@@ -92,10 +92,10 @@ Fourteen rules ship with v2.7, covering the signals previously hard-coded in the
      - Score
      - Notes
    * - MLS001
-     - Telnet CVE-2026-24061 auth-bypass (``cve:CVE-2026-24061``)
+     - Telnet CVE-2026-24061 authentication bypass (``cve:CVE-2026-24061``)
      - critical
      - 85
-     - Targeted exploitation of the Telnet auth-bypass honeypot
+     - Any event from the decoy
    * - MLS002
      - FTP brute-force (``protocol:ftp AND action:"Login failed"``)
      - high
@@ -105,44 +105,44 @@ Fourteen rules ship with v2.7, covering the signals previously hard-coded in the
      - Malicious FTP file activity (LIST / PUT / GET / DELETE / RMDIR)
      - critical
      - 70
-     - Hands-on activity post-auth
+     - Hands-on activity after login
    * - MLS004
-     - Successful FTP login (``protocol:ftp AND action:"Login successful"``)
+     - Successful FTP login
      - critical
      - 70
      - Any success on the honeypot
    * - MLS005
-     - HTTP request burst / web scanning (static assets filtered out)
+     - HTTP request burst / web scanning (static assets and commands filtered out)
      - low
      - 10
-     - ≥15 dynamic requests / 3 min
+     - ≥15 requests / 3 min
    * - MLS006
-     - HTTP probing of sensitive paths (``/wp-admin``, ``/.git``, ``/.env``, …)
+     - HTTP probing of sensitive paths (``/wp-admin``, ``/.git``, ``/.env``, ``/cgi-bin``…)
      - medium
      - 15
      - ≥3 hits / 3 min
    * - MLS007
-     - Modbus write operation — ICS tampering
+     - Modbus write operation (ICS tampering)
      - high
      - 45
      - Any write attempt
    * - MLS008
-     - SSH brute-force (``protocol:ssh AND action:Failed``)
+     - SSH brute-force (``protocol:ssh AND action:Failed AND NOT kind:command``)
      - high
      - 40
      - ≥3 failures / 1 min
    * - MLS009
-     - Post-compromise SSH command (``wget``, ``curl``, ``chmod``, …)
+     - Post-compromise SSH command (``wget``, ``curl``, ``chmod``, ``crontab``…)
      - critical
      - 70
      - Hands-on-keyboard activity
    * - MLS010
-     - Successful SSH login (``protocol:ssh AND action:successful``)
+     - Successful SSH login
      - critical
      - 70
      - Any success on the honeypot
    * - MLS011
-     - Successful Telnet login (``protocol:telnet AND action:successful``)
+     - Successful Telnet login
      - critical
      - 60
      - Deprecated protocol, IoT-botnet signal
@@ -152,17 +152,39 @@ Fourteen rules ship with v2.7, covering the signals previously hard-coded in the
      - 5
      - User-agent based recon detection
    * - MLS013
-     - Telnet brute-force (``protocol:telnet AND action:"Login failed"``)
+     - Telnet brute-force
      - high
      - 35
-     - ≥5 failures / 5 min, IoT-botnet signal (MITRE T1110)
+     - ≥5 failures / 5 min, IoT-botnet signal
    * - MLS014
-     - MQTT publish or wildcard subscription (``protocol:mqtt AND (action:Publish OR action:#)``)
+     - MQTT publish or wildcard subscription
      - high
      - 40
-     - Any occurrence / 1 min, message tampering or topic enumeration (MITRE T1565, T1046)
+     - Message tampering or topic enumeration
+   * - MLS015
+     - Post-compromise Telnet command (``wget``, ``tftp``, ``busybox``, ``/proc/cpuinfo``…)
+     - critical
+     - 70
+     - Hands-on-keyboard activity, typical of IoT botnets
+   * - MLS016
+     - Apache path traversal attempt (CVE-2021-41773 / CVE-2021-42013)
+     - high
+     - 50
+     - Any traversal request to the decoy
+   * - MLS017
+     - Apache path traversal file disclosure (status 200 outside ``/cgi-bin/``)
+     - high
+     - 30
+     - The traversal returned a file
+   * - MLS018
+     - Command execution through Apache CGI traversal (``protocol:http AND kind:command``)
+     - critical
+     - 85
+     - Remote code execution on the decoy
 
-The complete set of rules — including exact MQL queries, thresholds and scores — is the source of truth in the ``rules/`` directory and is also exposed by the API at ``GET /api/rules``.
+Rules that match on the ``action`` text of authentication events exclude ``kind:command``: otherwise a command such as ``echo Login successful`` typed in a honeypot shell would look like a login.
+
+The complete set of rules, with exact MQL queries, thresholds, tags and MITRE ATT&CK techniques, is the source of truth in the ``rules/`` directory. It is also exposed by ``GET /api/rules`` and shown in the dashboard (*Alerts › Detection rules*).
 
 How Scoring Works
 -----------------
@@ -184,7 +206,7 @@ How Scoring Works
 
    where ``r.count`` is the number of alerts emitted by rule ``r`` for that IP in the window. The verdict label follows the table above.
 5. The same job also performs a **passive aggregation** over the ``logs`` collection: any IP observed in the logs that has not raised a single alert receives a ``threats`` document with score ``0``, verdict ``benign`` and ``passive: true``. This ensures the dashboard reflects every IP the hive has actually seen, not only the ones that fired a rule.
-6. The dashboard consumes ``threats`` (Threat Intelligence, Map) and ``alerts`` (Alerts page) to drive its views.
+6. The dashboard reads ``threats`` (Attackers, map, attacker profiles, with the rules behind each verdict) and ``alerts`` (Alerts queue).
 
 This design makes detection logic **transparent and auditable**: every score increment is traceable to a specific rule, and operators can enable/disable, retune or extend rules without touching engine code.
 
@@ -195,22 +217,23 @@ Melissae Query Language (MQL)
 
 MQL is the small DSL used both by the dashboard search bar and by the ``mql`` field of each rule. Supported features:
 
-- Field-scoped terms — ``protocol:ssh``, ``action:"Login failed"``, ``ip:1.2.3.4``, ``cve:CVE-2026-24061``, ``user:root``, ``user-agent:nmap``, ``path:/admin``, ``hour:14``, ``date:2026-05-09``, ``agent:my-agent``.
-- Free-text terms — bare words match against any field.
-- Boolean operators — ``AND`` / ``OR`` / ``NOT`` (also ``and`` / ``or`` / ``!``), with parenthesized grouping.
-- Quoted values — ``"Login failed"`` to match phrases containing spaces.
+- Field-scoped terms: ``protocol:ssh``, ``action:"Login failed"``, ``ip:203.0.113.7``, ``port:22``, ``user:root``, ``user-agent:nmap``, ``path:/admin``, ``status:200``, ``kind:command``, ``cve:CVE-2026-24061``, ``hour:14``, ``date:2026-12-18``, ``sensor:my-sensor``.
+- Values match as **case-insensitive substrings**: ``action:fail`` matches ``Login failed``, ``cve:CVE`` matches every CVE event, ``status:20`` matches 200 and 204. ``hour`` matches the hour only (``hour:14`` is 14:00–14:59).
+- Free-text terms: bare words match any field.
+- Boolean operators: ``AND`` / ``OR`` / ``NOT`` (also ``and`` / ``or`` / ``!``), with parentheses.
+- Quoted values: ``"Login failed"`` to match phrases that contain spaces.
 
 Examples
 ^^^^^^^^
 
 .. code-block:: text
 
-   protocol:ssh AND action:Failed
-   protocol:ftp AND action:"Login failed"
+   protocol:ssh AND action:Failed AND NOT kind:command
+   protocol:telnet AND kind:command AND (action:wget OR action:busybox)
+   cve:CVE-2021-41773 AND status:200 AND NOT path:/cgi-bin/
    protocol:modbus AND action:write
-   cve:CVE-2026-24061
    protocol:http AND nmap
-   ip:192.168.1.10 AND NOT action:successful
+   sensor:dmz-paris-01 AND NOT ip:192.0.2.10
 
 Authoring New Rules
 -------------------
@@ -220,7 +243,7 @@ To add a new detection:
 1. Drop a new ``MLSxxx.yml`` under ``rules/`` with a unique ``id``.
 2. Pick an appropriate ``severity``, ``score``, ``threshold`` and ``lookback``.
 3. Express the matching condition as an ``mql`` query.
-4. Reload the manager (``restart``) — the rule engine picks up the file at next tick.
+4. Check the query in the dashboard search first. The rule engine loads ``rules/`` at every run, so the new rule is evaluated within a minute, without restarting anything. Contributions are welcome: see :doc:`contributing`.
 
 .. tip::
 

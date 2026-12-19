@@ -1,166 +1,195 @@
 Dashboard
 =========
 
-Overview Dashboard
-------------------
+The dashboard is organized in two groups: **Monitor** (Overview, Alerts, Sensors) and **Investigate** (Attackers, Search, Inspektor).
 
-.. image:: dashboard-overview.png
-   :alt: Overview Dashboard
+Common Controls
+---------------
+
+- **Scope**: a sensor selector and a period selector (24h, 7 days, 30 days, all time) sit at the top of each page. The scope is kept in the URL, so a link opens the same view.
+- **Command palette**: press ``Ctrl+K`` (``⌘+K`` on macOS) anywhere. It offers *Go to* entries for every page, *Quick search* shortcuts (SSH activity, HTTP activity, successful logins, CVE exploits) and a free-text *Search logs for…* entry. ``↑`` / ``↓`` to move, ``↵`` to open, ``Esc`` to close.
+- **Health banner**: a banner appears when a sensor is unreachable or degraded. It can be dismissed until the situation changes.
+- **Attacker links**: every IP in the dashboard opens the attacker's profile.
+- **Polling**: pages refresh on their own and pause while the browser tab is hidden.
+
+Overview
+--------
+
+.. image:: overview.png
+   :alt: Overview page
    :align: center
 
 |
 
-The main view provides a comprehensive real-time overview:
+The home page answers "what is happening right now" (refreshed every 30 seconds):
 
-- **Stat Cards** with trend arrows — Total events, unique IPs, malicious verdicts, per-protocol breakdowns. Each card shows a percentage change vs the previous 24h (↑/↓ indicators).
-- **Date Range Filter** — Toggle between Today, 7 days, 30 days, or All to scope the dashboard.
-- **Auto-Refresh** — Dashboard data refreshes every 30 seconds with a live "Xs ago" indicator.
-- **Multi-Day Timeline** — Line chart showing daily event volume over the selected range.
-- **Activity Heatmap** — Day-of-week × hour-of-day grid with color intensity, revealing peak attack windows.
-- **Activity Bar Chart** — Hourly event distribution.
-- **Protocol Doughnut** — Visual breakdown of traffic by protocol.
-- **Agent Bar Chart** — Event volume per agent.
-- **Top Attackers List** — Top attacking IPs with country flags (via GeoIP enrichment).
-- **Top Credentials** — Top 10 attempted usernames across SSH/FTP/Telnet with hit counts.
-- **Inspektor Briefing Card** — Compact recap of the latest AI threat briefing, anchored on the *Posture* line. Clicking the card opens the full Inspektor page. The card is only shown when Inspektor is enabled **and** configured with AWS Bedrock credentials.
-- **Recent Alerts Card** — The latest active (``new``) alerts, aggregated exactly like the *Alerts* page: one row per rule and IP with a hit count, instead of one row per individual alert. Shows a "No active alerts" state when nothing is firing.
+- **Key figures**: events, attackers, active alerts, intrusions (successful logins), CVE exploits and healthy sensors, with the trend vs the previous 24h.
+- **New alerts**: the latest alerts not yet triaged, one row per rule and source with a hit count. *Triage* opens the Alerts queue.
+- **Live sensor activity**: an interactive **manager → sensors → modules** topology with live health. Nodes can be dragged, zoomed and fitted to the view; the layout is saved in the browser.
 
-**Navigation & UX**:
-
-- **Command Palette** — Press ``Ctrl+K`` (``⌘+K`` on macOS) anywhere to open it. It offers *Go to* entries for every page, *Quick search* shortcuts (SSH activity, HTTP activity, successful logins, CVE exploits) and a free-text *Search logs for …* entry. Use ``↑`` / ``↓`` to navigate, ``↵`` to open and ``Esc`` to close.
-- **View Transitions** — Page changes (sidebar and command palette) use the browser View Transitions API where supported, and fall back to a regular navigation otherwise.
-- **Animated Counters** — Stat card values count up when they change (disabled when the browser requests reduced motion).
-
-**Critical Events Section**: When security-critical events are detected (CVE exploits, successful logins on Telnet/SSH/FTP, Modbus write attempts), a highlighted alert section appears at the top of the dashboard with red-themed cards showing event counts.
-
-Agents Page
------------
-
-.. image:: agent-management.png
-   :alt: Agents Management
+.. image:: overview-activity.png
+   :alt: Activity charts of the Overview page
    :align: center
 
 |
 
-The ``/agents`` page provides real-time visibility into the agent fleet (auto-refreshes every 15s):
-
-- Status indicator (healthy / degraded / unreachable / enrolled / pending) with color coding
-- Host address, last push time, last health check
-- Active modules per agent with running/stopped state, aggregate running/total count
-- Buffer pending count and uptime
-- Live refresh indicator with "Xs ago" counter
-
-GeoIP Attack Map
-----------------
-
-.. image:: geoip.png
-   :alt: GeoIP Attack Map
-   :align: center
-
-|
-
-.. image:: geoip2.png
-   :alt: GeoIP Attack Map (country breakdown)
-   :align: center
-
-|
-
-The ``/map`` page automatically adapts its display based on the types of IPs detected:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 30 70
-
-   * - IP mix
-     - Display
-   * - All private IPs
-     - Summary stats + Internal Network Threats table
-   * - All public IPs
-     - Summary stats + Interactive world map + Country breakdown + Geolocated threats table
-
-The detection is automatic — public IPs are geolocated and shown on the map, private IPs are listed in a separate table. No configuration needed.
-
-**GeoIP Enrichment**: Public IPs are geolocated via `ip-api.com <https://ip-api.com/>`_ batch API (free tier, no API key). Results are cached in MongoDB, coordinates validated, and all fields sanitized before storage.
-
-Search Engine
--------------
-
-.. image:: search.png
-   :alt: Search Engine
-   :align: center
-
-|
-
-**Features:**
-
-- **Backed by the API** — Logs are loaded from ``/api/logs`` (MongoDB).
-- **Search with logical operators** — Use operators to combine multiple criteria in your search.
-- **Field-specific filters** — Search within specific fields like ``user``, ``ip``, ``protocol``, ``date``, ``hour``, ``action``, ``user-agent``, ``path``, or ``cve`` using the syntax ``field:value``.
-- **Sortable Columns** — Click any column header to sort ascending/descending.
-- **Pagination** — Configurable page sizes (25/50/100/250) with navigation controls.
-- **Agent Filter** — Dropdown to scope search results to a specific agent.
-- **Export results** — A button allows exporting the filtered logs.
-
-**Operators:**
-
-- ``AND`` / ``and``
-- ``OR`` / ``or``
-- ``NOT`` / ``not`` / ``!``
-
-**Examples:**
-
-.. code-block:: text
-
-   user:root and protocol:ssh
-   ip:192.168.X.X or ip:192.168.X.Y or ip:192.168.X.Z
-   protocol:http and not action:success
-   protocol:modbus and action:write
-   user:admin or not path:/login
-   !ip:192.168.X.X and action:failed
-   protocol:modbus and action:read
-   cve:CVE-2026-24061
-   protocol:telnet and action:successful
-
-Threat Intelligence
--------------------
-
-.. image:: threat-intel.png
-   :alt: Threat Intelligence
-   :align: center
-
-|
-
-.. image:: threat-intel2.png
-   :alt: Threat Intelligence (details)
-   :align: center
-
-|
-
-The Threat Intelligence page lists all scored IPs with verdict tags and accumulated rule scores. Each row offers:
-
-- **Details panel** — Modal showing IP, verdict, score/100, timestamps, and the list of rules that matched.
-- **Killchain timeline** — Events grouped by protocol with start/end timestamps, ordered from oldest to newest.
-- **STIX 2.1 Export** — Download a STIX 2.1 bundle (one indicator per IP) for selected or all threats.
+Below, the activity charts: daily activity, protocol mix, day × hour heatmap, hourly distribution (UTC), events per sensor and a timeline per protocol.
 
 Alerts
 ------
 
-.. image:: rule-based-alerting.png
-   :alt: Alerts page
+.. image:: alerts.png
+   :alt: Alert triage queue
    :align: center
 
 |
 
-The ``/alerts`` page is the primary surface for the **rule-based alerting engine** introduced in v2.5.
+The **Queue** tab is the triage surface of the rule-based alerting engine (refreshed every 20 seconds):
 
-- **Two view modes** — *Grouped* (one row per ``rule_id`` + IP, with last seen and hit count) or *Flat* (one row per individual alert).
-- **Filters** — Status (``new`` / ``acknowledged`` / ``resolved`` / *All*) and severity (``critical`` / ``high`` / ``medium`` / ``low``).
-- **Bulk actions** — Select multiple alerts and acknowledge or resolve them in a single request.
-- **Auto-refresh** — New alerts appear every 20 seconds.
-- **Drill-down** — Each alert links to the matching IP killchain and to the underlying logs.
+- **Grouped by rule and source**: one row per rule and IP with its hit count and last occurrence; expand a group to see each alert, or switch to the flat view.
+- **New since last visit**: alerts raised since your previous visit are highlighted and can be isolated in one key.
+- **Filters**: status (``new`` / ``acknowledged`` / ``resolved`` / all) and severity (``critical`` / ``high`` / ``medium`` / ``low``).
+- **Bulk actions**: acknowledge, resolve or re-open a selection or a whole group.
+- **Drill-down**: from an alert, open the attacker profile or the events that triggered it.
 
-Inspektor (AI Analyst)
-----------------------
+Keyboard shortcuts (press ``?`` to display them):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Key
+     - Action
+   * - ``j`` / ``k``
+     - Next / previous row
+   * - ``x``
+     - Select row
+   * - ``a`` / ``r`` / ``u``
+     - Acknowledge / resolve / re-open (selection or row)
+   * - ``e``
+     - Expand / collapse group
+   * - ``o`` / ``Enter``
+     - Open attacker profile
+   * - ``l``
+     - Show matching logs
+   * - ``n``
+     - Toggle "new since last visit"
+   * - ``?``
+     - Show the shortcuts
+
+.. image:: rules.png
+   :alt: Detection rules catalog
+   :align: center
+
+|
+
+The **Detection rules** tab lists the 18 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`).
+
+Sensors
+-------
+
+.. image:: sensors.png
+   :alt: Sensor fleet
+   :align: center
+
+|
+
+The ``/sensors`` page shows the fleet (refreshed every 15 seconds). For each sensor:
+
+- status (healthy / degraded / unreachable / enrolled / pending);
+- host, version, uptime, last push and last health check;
+- **unsent logs** waiting in the local buffer;
+- **egress firewall** state of the shell honeypots (active / inactive / unknown);
+- modules with their running or stopped state.
+
+Attackers
+---------
+
+.. image:: attackers.png
+   :alt: Attackers list
+   :align: center
+
+|
+
+The **Attackers** page has three tabs.
+
+**List**: every attacker in scope with its verdict, score, origin, protocols, top detections, alert count and last activity. Filter by verdict or by attackers with an analyst note, sort, and export the listed attackers as a **STIX 2.1** bundle.
+
+.. image:: attack-map.png
+   :alt: GeoIP attack map
+   :align: center
+
+|
+
+**Map**: a world map of attack origins with the top countries. Private sources (internal networks) are listed in a separate table, as they cannot be geolocated.
+
+Public IPs are geolocated with the `ip-api.com <https://ip-api.com/>`_ batch API (free tier, no API key). Results are cached in MongoDB, and coordinates and fields are validated before storage.
+
+.. image:: insights.png
+   :alt: Attacker insights
+   :align: center
+
+|
+
+**Insights**: what attackers try: successful logins and Modbus writes, most active attackers, countries, usernames tried (SSH, FTP, Telnet), HTTP paths, methods and user agents. Every entry opens the matching search.
+
+Attacker Profile
+----------------
+
+.. image:: attacker-profile.png
+   :alt: Attacker profile
+   :align: center
+
+|
+
+``/attackers/<ip>`` gathers everything known about one source:
+
+- **Why this verdict**: the rules that matched, with their contribution to the score.
+- **Activity timeline** and **latest events**.
+- **Alerts** raised by the attacker, with their triage state.
+- **Analyst note**: free text shared with the team. Inspektor reads it when it investigates the IP.
+- External lookups (each one sends the IP to a third-party site and says so).
+
+.. image:: session-replay.png
+   :alt: Shell session replay
+   :align: center
+
+|
+
+- **Shell sessions**: the commands typed in the SSH, Telnet and CVE honeypots, grouped by session, tagged (recon, download, persistence, evasion…) and replayable in accelerated time, keeping the rhythm of the session.
+- **Indicators extracted**: URLs, domains and IPs found in the commands, defanged when copied.
+- **Credentials tried** and **other activity** (HTTP, FTP, Modbus, MQTT).
+
+Every panel has a fixed height and scrolls, so long histories stay readable.
+
+Search
+------
+
+.. image:: search.png
+   :alt: Search
+   :align: center
+
+|
+
+The search runs on the server, in the **Melissae Query Language** (the same language as the detection rules, see :ref:`mql`):
+
+- field filters: ``protocol``, ``ip``, ``action``, ``user``, ``path``, ``user-agent``, ``status``, ``kind``, ``cve``, ``port``, ``date``, ``hour``, ``sensor``;
+- ``AND`` / ``OR`` / ``NOT`` (also ``and`` / ``or`` / ``!``) with parentheses, and quoted phrases;
+- sortable columns, pages of 50 to 500 events;
+- **JSON export** of every matching event (up to 200,000).
+
+Examples:
+
+.. code-block:: text
+
+   protocol:ssh AND kind:command AND (action:wget OR action:curl)
+   cve:CVE-2021-41773 AND status:200
+   protocol:telnet AND action:successful AND NOT kind:command
+   protocol:modbus AND action:write
+   sensor:dmz-paris-01 AND NOT ip:192.0.2.10
+
+Inspektor
+---------
 
 .. image:: inspektor.png
    :alt: Inspektor AI
@@ -168,73 +197,9 @@ Inspektor (AI Analyst)
 
 |
 
-The ``/inspektor`` page is the conversational surface for the embedded AI threat
-analyst. The sidebar entry is always visible. When Inspektor is not configured, the
-page shows a short setup guide (with a *Not configured* pill and a *Check again*
-button) instead of the chat; see :doc:`inspektor`.
+The ``/inspektor`` page is the chat with the AI threat analyst. When Inspektor is not configured, it shows a short setup guide instead (see :doc:`inspektor`).
 
-- **Chat** — ask about attackers, alerts, kill-chains or the overall state of the
-  hive and get grounded, technical answers. The conversation is persisted in the
-  browser, so reloading the page keeps the full history.
-- **Thinking trace** — every assistant reply ships with a collapsible *Thinking*
-  panel listing each reasoning step, the tool that was called, its input
-  arguments and the (truncated) output Inspektor observed. Useful both for
-  building trust and for debugging prompts or skills.
-- **Generate report** — produces a full threat briefing over the whole honeypot
-  network. The briefing is surfaced in the chat, on the Overview dashboard
-  (compact recap card, once Inspektor is configured), and is **exportable to PDF** via the *Export PDF* button
-  attached to the briefing message.
-- **Background runs** — you can leave the page while Inspektor thinks; a browser
-  notification fires when the answer is ready and an unread badge appears on the
-  navigation entry.
-- **Status pill** — a small dot near the header turns amber and pulses while a
-  request is in flight, green when idle.
-
-See :doc:`inspektor` for the architecture, skills, tools and enablement steps.
-
-Agent Topology
---------------
-
-Embedded in the main Overview Dashboard, an interactive canvas renders the live deployment as a graph **manager ↔ agents ↔ modules**:
-
-- Drag-and-drop positioning of any node, with positions persisted in ``localStorage``.
-- Zoom / pan / fit-to-view controls.
-- Per-protocol coloring of module nodes (SSH, HTTP, FTP, Modbus, MQTT, Telnet).
-- Live health overlay reusing the same data feed as the *Agents* page.
-
-Activity & Attacker Statistics
-------------------------------
-
-.. image:: stats-charts.png
-   :alt: Traffic statistics
-   :align: center
-
-|
-
-.. image:: stats-charts-2.png
-   :alt: Traffic statistics (details)
-   :align: center
-
-|
-
-.. image:: stats-charts3.png
-   :alt: Attacker statistics
-   :align: center
-
-|
-
-.. image:: stats-charts4.png
-   :alt: Attacker statistics
-   :align: center
-
-|
-
-Two dedicated statistics pages complement the main dashboard:
-
-- ``/stats/activity`` — traffic patterns over time (volumes, protocol mix, hourly distribution, day×hour heatmap).
-- ``/stats/attackers`` — per-attacker breakdowns (top IPs, top credentials, top user-agents, geo distribution).
-
-Rules
------
-
-The API exposes the catalog of YAML rules at ``GET /api/rules`` together with last-run metadata (``last_run_at``, ``last_alerts_emitted``, ``last_groups_triggered``). The dashboard surfaces this catalog so reviewers can see at a glance which rules are enabled, their severity, MQL query, threshold and contribution to the score.
+- **Chat**: ask about attackers, alerts, kill chains or the state of the hive and get answers grounded in the data. The conversation is kept in the browser.
+- **Thinking trace**: each reply has a collapsible panel listing every reasoning step, the tool called, its input and the output Inspektor saw.
+- **Generate report**: a full threat briefing over the whole network, **exportable to PDF**.
+- **Background runs**: you can leave the page while Inspektor works; a browser notification and an unread badge tell you when the answer is ready.

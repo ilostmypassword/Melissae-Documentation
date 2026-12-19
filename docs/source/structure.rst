@@ -6,23 +6,24 @@ Project Structure
    Melissae/
    ├── manager/                          # Manager server
    │   ├── melissae-manager.sh           # Manager interactive CLI
-   │   ├── docker-compose.yml            # Manager stack (Mongo + API + Dashboard)
+   │   ├── docker-compose.yml            # Manager stack (Mongo + API + Dashboard [+ Inspektor])
    │   ├── api/                          # Flask REST API
    │   │   ├── api.py
    │   │   └── Dockerfile
    │   ├── dashboard/                    # React dashboard + Nginx
-   │   │   ├── conf/                     # Nginx configs (dashboard, mTLS ingestion)
+   │   │   ├── conf/                     # Nginx configs (dashboard, mTLS ingestion, rate limits)
    │   │   ├── src/                      # React source (pages, components)
    │   │   ├── public/                   # Static assets
    │   │   ├── Dockerfile
-   │   │   ├── package.json
-   │   │   └── ...
-   │   ├── scripts/                      # Manager-side cron scripts
-   │   │   ├── rule_engine.py            # YAML rule evaluator (called by threatIntel)
+   │   │   └── package.json
+   │   ├── scripts/                      # Manager-side cron scripts and shared helpers
+   │   │   ├── threatIntel.py            # Runs the rule engine and builds per-IP verdicts
+   │   │   ├── rule_engine.py            # YAML rule evaluator
    │   │   ├── mql.py                    # Melissae Query Language parser
-   │   │   ├── threatIntel.py            # Verdict aggregator (runs the rule engine)
-   │   │   ├── health_poller.py          # Agent health polling daemon
-   │   │   └── purgeLogs.py              # Non-destructive log/threat cleanup (retention-based)
+   │   │   ├── ip_stats.py               # Per-IP statistics
+   │   │   ├── health_poller.py          # Sensor health polling
+   │   │   ├── purgeLogs.py              # Non-destructive log/threat cleanup (retention-based)
+   │   │   └── melissae_config.py        # Shared configuration
    │   ├── inspektor/                    # Optional AI threat analyst (AWS Bedrock + LangChain)
    │   │   ├── inspektor.py              # On-demand HTTP service (report + chat)
    │   │   ├── tools.py                  # Read-only MongoDB tools + skill loader
@@ -30,29 +31,27 @@ Project Structure
    │   │   ├── skills/                   # On-demand skill procedures
    │   │   ├── config.yml
    │   │   └── Dockerfile
-   │   └── pki/                          # PKI directory (certs gitignored)
-   │       └── .gitignore
-   ├── agent/                            # Agent
-   │   ├── melissae-agent.sh             # Agent interactive CLI
-   │   ├── docker-compose.yml            # Agent stack (honeypots + daemon)
-   │   └── daemon/                       # Agent daemon
-   │       ├── agent_daemon.py           # Push daemon (buffer, mTLS, health endpoint)
+   │   └── pki/                          # PKI directory (certificates are gitignored)
+   ├── sensor/                           # Sensor
+   │   ├── melissae-sensor.sh            # Sensor interactive CLI
+   │   ├── melissae-firewall.sh          # Egress firewall of the shell honeypots
+   │   ├── docker-compose.yml            # Honeypot containers
+   │   └── daemon/                       # Sensor daemon
+   │       ├── sensor_daemon.py          # Push daemon (buffer, mTLS, health and command endpoint)
    │       ├── log_parser.py             # Log parsing engine
-   │       ├── config.yml                # Agent config template
-   │       ├── requirements.txt
-   │       └── Dockerfile
+   │       ├── config.yml                # Configuration template
+   │       └── requirements.txt
    ├── modules/                          # Honeypot module definitions
    │   ├── web/                          # HTTP (Nginx proxy + Apache)
    │   ├── ssh/                          # SSH honeypot
-   │   ├── ftp/                          # FTP honeypot (custom Debian + vsftpd image)
-   │   │   ├── Dockerfile
-   │   │   ├── conf/                     # vsftpd.conf
-   │   │   └── server/
+   │   ├── ftp/                          # FTP honeypot (Debian + vsftpd)
    │   ├── modbus/                       # Modbus/ICS honeypot
-   │   ├── mqtt/                         # MQTT honeypot
+   │   ├── mqtt/                         # MQTT honeypot (configuration only)
    │   ├── telnet/                       # Telnet honeypot
-   │   └── cve/                          # CVE-specific modules
-   │       └── CVE-2026-24061/
-   ├── rules/                            # YAML detection rules (MLS001 … MLS014)
-   │   └── MLS0xx.yml
+   │   └── cve/                          # CVE decoys
+   │       ├── CVE-2026-24061/           # Telnet authentication bypass
+   │       └── CVE-2021-41773/           # Apache path traversal + CGI command execution
+   ├── rules/                            # YAML detection rules (MLS001 … MLS018)
    └── README.md
+
+Created at runtime on a sensor (not in the repository): ``sensor/config/config.yml``, ``sensor/certs/`` (sensor certificate and key), ``sensor/logs/`` (raw honeypot logs) and ``sensor/data/`` (SQLite buffer and parser state).
