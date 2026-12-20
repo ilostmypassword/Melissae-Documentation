@@ -78,9 +78,12 @@ Manager CLI
    * -
      - ``events [count]``
      - Show recent events (default: 20)
+   * -
+     - ``campaigns [rebuild]``
+     - List the latest attacker campaigns with their size, stage and last activity, and when the clustering last ran. ``rebuild`` runs the clustering now instead of waiting for the next run (see :ref:`campaigns`)
    * - **Inspektor AI Analyst**
      - ``inspektor``
-     - Enable, reconfigure or disable the optional Inspektor AI analyst (AWS Bedrock credentials). See :doc:`inspektor`.
+     - Enable, reconfigure or disable the optional Inspektor AI analyst (Amazon Bedrock API key). See :doc:`inspektor`.
    * - **Management**
      - ``install``
      - Install manager and initialize PKI

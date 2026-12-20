@@ -80,7 +80,7 @@ Each rule is a YAML file under ``rules/`` (one file per rule, named ``MLSxxx.yml
 Built-in Rules
 --------------
 
-Eighteen rules ship with v2.8:
+Eighteen rules ship with v2.9:
 
 .. list-table::
    :header-rows: 1
@@ -204,11 +204,64 @@ How Scoring Works
 
       \mathrm{score}(\mathrm{ip}) = \min\!\left(100,\; \sum_{r \in \text{matched rules}} \mathrm{contrib}(r)\right)
 
-   where ``r.count`` is the number of alerts emitted by rule ``r`` for that IP in the window. The verdict label follows the table above.
+   where ``r.count`` is the number of alerts emitted by rule ``r`` for that IP in the window. This is the IP's **base score**; the campaign boost described below can add to it. The verdict label follows the table above.
 5. The same job also performs a **passive aggregation** over the ``logs`` collection: any IP observed in the logs that has not raised a single alert receives a ``threats`` document with score ``0``, verdict ``benign`` and ``passive: true``. This ensures the dashboard reflects every IP the hive has actually seen, not only the ones that fired a rule.
 6. The dashboard reads ``threats`` (Attackers, map, attacker profiles, with the rules behind each verdict) and ``alerts`` (Alerts queue).
 
 This design makes detection logic **transparent and auditable**: every score increment is traceable to a specific rule, and operators can enable/disable, retune or extend rules without touching engine code.
+
+.. _campaigns:
+
+Campaigns
+---------
+
+Attackers rarely work alone: a botnet spreads the same dropper from hundreds of IPs, a scanner farm sends the same requests. ``scripts/campaigns.py`` links such IPs into **campaigns**. ``threatIntel.py`` starts it in the background every 10 minutes; it reads the last 30 days of logs and stores the result in the ``campaigns`` collection.
+
+**Traits.** For every attacker IP, the clustering collects the traits of its activity. Each trait has a strength:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 82
+
+   * - Strength
+     - Traits
+   * - Strong
+     - Same payload host, same payload URL, identical shell command sequence (at least four distinct commands in a session).
+   * - Supporting
+     - Same normalized shell command, user agent, credential dictionary (the set of usernames tried), set of HTTP paths, FTP upload, MQTT topic, or IP referenced in commands.
+   * - Weak
+     - Same single username, single HTTP path, or request rhythm.
+
+**Links.** Two IPs that share a strong trait are linked. Otherwise, the supporting and weak traits they share add up, weighted by how rare they are: they are linked when the total reaches a threshold and at least one of the traits is not weak. Linked IPs form a campaign of at least two members.
+
+**Noise control.** A trait shared by a large part of the observed IPs (a common user agent, ``root`` as a username, ``/`` as a path) does not link anyone. Private and reserved addresses, the sensors' own hosts and an attacker's own IP are ignored as indicators.
+
+**Stable ids.** A campaign keeps its ``#id`` from one run to the next as long as it keeps members of the previous run; when a campaign splits, the part with the most former members keeps the id. An id is never reused.
+
+**Stage.** Each campaign gets the furthest kill-chain stage its members reached: reconnaissance, access (successful login), execution (shell commands) or payload delivery (download).
+
+**Score boost.** When another member of an IP's campaign has a base score of 70 or more (malicious), the IP gets a boost of 20 points, capped at 100. The profile shows it as a separate line under *Why this verdict*, and ``threats`` keeps the ``base-score`` next to the final score.
+
+Settings, read from the environment or from ``manager/.env``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 15 45
+
+   * - Variable
+     - Default
+     - Meaning
+   * - ``MELISSAE_CAMPAIGN_INTERVAL_MINUTES``
+     - ``10``
+     - Minutes between two clustering runs (1–1440).
+   * - ``MELISSAE_CAMPAIGN_LOOKBACK_DAYS``
+     - ``30``
+     - Days of logs used to link attackers (1–365).
+   * - ``MELISSAE_CAMPAIGN_BOOST``
+     - ``20``
+     - Score added to members of a campaign with a malicious peer (0–50, ``0`` disables it).
+
+The campaigns are shown on the **Campaigns** page (see :ref:`dashboard-campaigns`), listed by the ``campaigns`` manager command, served by ``GET /api/campaigns`` and ``GET /api/campaigns/<id>``, and available to Inspektor.
 
 .. _mql:
 
@@ -218,7 +271,8 @@ Melissae Query Language (MQL)
 MQL is the small DSL used both by the dashboard search bar and by the ``mql`` field of each rule. Supported features:
 
 - Field-scoped terms: ``protocol:ssh``, ``action:"Login failed"``, ``ip:203.0.113.7``, ``port:22``, ``user:root``, ``user-agent:nmap``, ``path:/admin``, ``status:200``, ``kind:command``, ``cve:CVE-2026-24061``, ``hour:14``, ``date:2026-12-18``, ``sensor:my-sensor``.
-- Values match as **case-insensitive substrings**: ``action:fail`` matches ``Login failed``, ``cve:CVE`` matches every CVE event, ``status:20`` matches 200 and 204. ``hour`` matches the hour only (``hour:14`` is 14:00–14:59).
+- Values match as **case-insensitive substrings**: ``action:fail`` matches ``Login failed``, ``cve:CVE`` matches every CVE event, ``status:20`` matches 200 and 204. ``hour`` matches the hour only (``hour:14`` is 14:00–14:59). A complete IP address matches exactly: ``ip:10.0.0.1`` does not match ``10.0.0.12``.
+- An unknown field name is searched as free text.
 - Free-text terms: bare words match any field.
 - Boolean operators: ``AND`` / ``OR`` / ``NOT`` (also ``and`` / ``or`` / ``!``), with parentheses.
 - Quoted values: ``"Login failed"`` to match phrases that contain spaces.

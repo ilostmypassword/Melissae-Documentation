@@ -340,6 +340,19 @@ Run the poller by hand on the manager to see the exact error:
 
 On the sensor, ``test-connection`` checks the mTLS channel to the manager and ``daemon-log`` shows the daemon's own log.
 
+.. _upgrading-to-2-9:
+
+Upgrading to 2.9
+----------------
+
+v2.9 updates in place from v2.8:
+
+1. On the manager, run ``update``. It pulls the code, rebuilds the containers and offers to restart them. The API now mounts ``manager/inspektor`` read-only to serve the skills.
+2. On every sensor, run ``update``. The sensors need it for the fixed FTP module (stable sessions, working uploads, one event per transfer) and the new log parser.
+3. If Inspektor is enabled, run ``inspektor`` on the manager and enter an Amazon Bedrock **API key**. The AWS access keys are no longer used: the next ``start`` removes them from ``.env``.
+
+Campaigns need no setup: the first clustering starts within a minute of the update, over the last 30 days of logs, then runs every ten minutes. ``campaigns`` shows when it last ran.
+
 .. _upgrading-to-2-8:
 
 Upgrading to 2.8
@@ -356,20 +369,18 @@ v2.8 is a clean break from v2.7. Plan a fresh installation rather than an in-pla
 Enabling Inspektor (optional)
 -----------------------------
 
-**Inspektor** is the optional AI threat analyst. It is **disabled by default** and requires AWS Bedrock credentials with model access. Enable it at any time from the manager CLI:
+**Inspektor** is the optional AI threat analyst. It is **disabled by default** and requires an Amazon Bedrock **API key** with access to the model. Enable it at any time from the manager CLI:
 
 .. code-block:: text
 
    manager [3 active] > inspektor
 
-The command prompts for your AWS credentials, region and Bedrock model ID, saves them to the manager ``.env`` file (mode 600) with the ``inspektor`` Docker Compose profile, then builds and starts the ``melissae_inspektor`` container:
+The command prompts for your Bedrock API key (created in the AWS console under **Amazon Bedrock › API keys**), the region and the model ID, saves them to the manager ``.env`` file (mode 600) with the ``inspektor`` Docker Compose profile, then builds and starts the ``melissae_inspektor`` container:
 
 .. code-block:: text
 
    [?] Enable Inspektor AI analyst? [y/N] y
-   AWS Access Key ID: ...
-   AWS Secret Access Key: ...
-   AWS Session Token (optional, press Enter to skip):
+   Bedrock API key: ...
    AWS Region [us-east-1]:
    Bedrock Model ID [anthropic.claude-3-5-sonnet-20240620-v1:0]:
 

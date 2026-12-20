@@ -10,7 +10,7 @@ Manager / Sensor Model
 
 Melissae uses a distributed **manager/sensor** architecture:
 
-- **Manager**: Centralizes MongoDB, the Flask API, the dashboard, the rule-based alerting engine and sensor monitoring. It does not run honeypots. It can also run **Inspektor**, the on-demand AI threat analyst (see :doc:`inspektor`).
+- **Manager**: Centralizes MongoDB, the Flask API, the dashboard, the rule-based alerting engine, campaign clustering and sensor monitoring. It does not run honeypots. It can also run **Inspektor**, the on-demand AI threat analyst (see :doc:`inspektor`).
 - **Sensors**: Run the honeypot modules, parse raw logs locally into normalized JSON and push them to the manager. Each sensor exposes a health and command endpoint that only the manager can reach.
 
 .. image:: sensor-architecture.png
@@ -70,9 +70,10 @@ Workflow
 3. ``sensor_daemon.py`` buffers the events in SQLite and pushes batches to ``POST /api/ingest`` over mTLS.
 4. The manager API checks the mTLS identity, validates the events and upserts them into MongoDB (``logs``).
 5. ``threatIntel.py`` runs ``rule_engine.py``, which evaluates the YAML rules in ``rules/`` against recent events, writes alerts to MongoDB (``alerts``) and aggregates them into per-IP verdicts (``threats``).
-6. The dashboard reads the data through the API (``/api/logs/*``, ``/api/alerts/*``, ``/api/threats``, ``/api/attackers/<ip>``, ``/api/sensors``, ``/api/rules``…).
-7. ``health_poller.py`` polls the sensors over mTLS and updates their status in MongoDB.
-8. The manager CLI can send remote commands (``start``, ``stop``, ``restart``, ``status``) to a sensor over mTLS with ``sensor-exec``.
+6. Every 10 minutes, ``threatIntel.py`` also starts ``campaigns.py`` in the background, which links attackers into campaigns (``campaigns``); the next verdicts include the campaign boost (see :ref:`campaigns`).
+7. The dashboard reads the data through the API (``/api/logs/*``, ``/api/alerts/*``, ``/api/threats``, ``/api/attackers/<ip>``, ``/api/campaigns``, ``/api/sensors``, ``/api/rules``, ``/api/skills``…).
+8. ``health_poller.py`` polls the sensors over mTLS and updates their status in MongoDB.
+9. The manager CLI can send remote commands (``start``, ``stop``, ``restart``, ``status``) to a sensor over mTLS with ``sensor-exec``.
 
 Enrollment Sequence
 -------------------
@@ -117,7 +118,7 @@ On the **manager** (added by ``install``):
      - Purpose
    * - Every minute
      - ``scripts/threatIntel.py``
-     - Runs the rule engine, recalculates the verdicts and adds passive entries for IPs seen in the logs but never alerted
+     - Runs the rule engine, recalculates the verdicts and adds passive entries for IPs seen in the logs but never alerted. Every 10 minutes it also starts the campaign clustering (``scripts/campaigns.py``) in the background
    * - Every minute
      - ``scripts/health_poller.py``
      - Polls the sensors' health endpoints

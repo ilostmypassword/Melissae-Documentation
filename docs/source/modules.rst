@@ -1,7 +1,7 @@
 Modules
 =======
 
-Every honeypot is a container, so contributors can add new modules easily. v2.8 ships **6 native modules** and **2 CVE decoys**. The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
+Every honeypot is a container, so contributors can add new modules easily. v2.9 ships **6 native modules** and **2 CVE decoys**. The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
 
 .. note::
 
@@ -193,11 +193,17 @@ FTP
 
    [
      {"protocol": "ftp", "ip": "203.0.113.7", "action": "Connection established"},
-     {"protocol": "ftp", "ip": "203.0.113.7", "action": "Login failed", "user": "anonymous"}
+     {"protocol": "ftp", "ip": "203.0.113.7", "action": "Login failed", "user": "anonymous"},
+     {"protocol": "ftp", "ip": "203.0.113.7", "action": "Login successful", "user": "ftpuser"},
+     {"protocol": "ftp", "ip": "203.0.113.7", "action": "PUT /bot.sh (2048 bytes)", "user": "ftpuser"},
+     {"protocol": "ftp", "ip": "203.0.113.7", "action": "DELETE /bot.sh", "user": "ftpuser"}
    ]
 
-- The folder shared with the container is ``modules/ftp/server``; the base configuration is ``modules/ftp/conf/vsftpd.conf``.
+- Each transfer produces **one event** with its outcome: ``PUT /file (N bytes)`` or ``GET /file (N bytes)`` when it succeeds, ``(failed)`` when the server refuses it, and ``(refused)`` when the client never opened the data connection. Other commands are logged as ``LIST``, ``CD``, ``MKDIR``, ``RMDIR``, ``DELETE``, ``RENAME FROM`` / ``RENAME TO``, ``SITE``…
+- Commands typed after a login are not counted as credential attempts.
+- The folder shared with the container is ``modules/ftp/server``: uploaded files land in ``modules/ftp/server/ftpuser/``, which git ignores. The base configuration is ``modules/ftp/conf/vsftpd.conf``.
 - Credentials are set in ``modules/ftp/Dockerfile`` (default: ``ftpuser:ftppass``).
+- The server only supports **active mode** (``PORT``): passive mode is disabled, so a client that insists on it can log in but cannot list or transfer files.
 
 Modbus
 ------

@@ -18,15 +18,17 @@ Project Structure
    │   │   └── package.json
    │   ├── scripts/                      # Manager-side cron scripts and shared helpers
    │   │   ├── threatIntel.py            # Runs the rule engine and builds per-IP verdicts
+   │   │   ├── campaigns.py              # Links attackers into campaigns
    │   │   ├── rule_engine.py            # YAML rule evaluator
    │   │   ├── mql.py                    # Melissae Query Language parser
    │   │   ├── ip_stats.py               # Per-IP statistics
    │   │   ├── health_poller.py          # Sensor health polling
    │   │   ├── purgeLogs.py              # Non-destructive log/threat cleanup (retention-based)
    │   │   └── melissae_config.py        # Shared configuration
-   │   ├── inspektor/                    # Optional AI threat analyst (AWS Bedrock + LangChain)
+   │   ├── inspektor/                    # Optional AI threat analyst (Amazon Bedrock + LangChain)
    │   │   ├── inspektor.py              # On-demand HTTP service (report + chat)
    │   │   ├── tools.py                  # Read-only MongoDB tools + skill loader
+   │   │   ├── skill_catalog.py          # Skill parsing shared with the API (Skills page)
    │   │   ├── prompts/                  # System prompt (framework context + skill index)
    │   │   ├── skills/                   # On-demand skill procedures
    │   │   ├── config.yml

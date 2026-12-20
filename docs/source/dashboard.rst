@@ -1,7 +1,7 @@
 Dashboard
 =========
 
-The dashboard is organized in two groups: **Monitor** (Overview, Alerts, Sensors) and **Investigate** (Attackers, Search, Inspektor).
+The dashboard is organized in three groups: **Monitor** (Overview, Alerts, Sensors), **Investigate** (Attackers, Campaigns, Search) and **AI** (Inspektor, Skills).
 
 Common Controls
 ---------------
@@ -9,7 +9,8 @@ Common Controls
 - **Scope**: a sensor selector and a period selector (24h, 7 days, 30 days, all time) sit at the top of each page. The scope is kept in the URL, so a link opens the same view.
 - **Command palette**: press ``Ctrl+K`` (``⌘+K`` on macOS) anywhere. It offers *Go to* entries for every page, *Quick search* shortcuts (SSH activity, HTTP activity, successful logins, CVE exploits) and a free-text *Search logs for…* entry. ``↑`` / ``↓`` to move, ``↵`` to open, ``Esc`` to close.
 - **Health banner**: a banner appears when a sensor is unreachable or degraded. It can be dismissed until the situation changes.
-- **Attacker links**: every IP in the dashboard opens the attacker's profile.
+- **Attacker links**: every IP in the dashboard opens the attacker's profile, and every ``#id`` badge opens the campaign.
+- **Times**: every date and time is shown in UTC.
 - **Polling**: pages refresh on their own and pause while the browser tab is hidden.
 
 Overview
@@ -23,7 +24,7 @@ Overview
 
 The home page answers "what is happening right now" (refreshed every 30 seconds):
 
-- **Key figures**: events, attackers, active alerts, intrusions (successful logins), CVE exploits and healthy sensors, with the trend vs the previous 24h.
+- **Key figures**: events, attackers, campaigns, intrusions (successful logins), CVE exploits and healthy sensors, with the trend vs the previous 24h. The campaign count turns red when a campaign reached the execution or payload stage; click it to open the Campaigns page.
 - **New alerts**: the latest alerts not yet triaged, one row per rule and source with a hit count. *Triage* opens the Alerts queue.
 - **Live sensor activity**: an interactive **manager → sensors → modules** topology with live health. Nodes can be dragged, zoomed and fitted to the view; the layout is saved in the browser.
 
@@ -113,7 +114,7 @@ Attackers
 
 The **Attackers** page has three tabs.
 
-**List**: every attacker in scope with its verdict, score, origin, protocols, top detections, alert count and last activity. Filter by verdict or by attackers with an analyst note, sort, and export the listed attackers as a **STIX 2.1** bundle.
+**List**: every attacker in scope with its verdict and score, campaign, origin, protocols, top detections, alert count and last activity. Filter by verdict (with the count of each), by campaign or by attackers with an analyst note, sort, and export the listed attackers as a **STIX 2.1** bundle.
 
 .. image:: attack-map.png
    :alt: GeoIP attack map
@@ -142,9 +143,9 @@ Attacker Profile
 
 |
 
-``/attackers/<ip>`` gathers everything known about one source:
+``/attackers/<ip>`` gathers everything known about one source, in four tabs: **Overview**, **Shell sessions**, **Events** and **Indicators**. The header shows the verdict, origin, first and last activity and, when the IP belongs to one, its campaign.
 
-- **Why this verdict**: the rules that matched, with their contribution to the score.
+- **Why this verdict**: the rules that matched, with their contribution to the score, and the campaign boost when it applies.
 - **Activity timeline** and **latest events**.
 - **Alerts** raised by the attacker, with their triage state.
 - **Analyst note**: free text shared with the team. Inspektor reads it when it investigates the IP.
@@ -156,11 +157,38 @@ Attacker Profile
 
 |
 
-- **Shell sessions**: the commands typed in the SSH, Telnet and CVE honeypots, grouped by session, tagged (recon, download, persistence, evasion…) and replayable in accelerated time, keeping the rhythm of the session.
+- **Shell sessions**: the commands typed in the SSH, Telnet and CVE honeypots, one session per protocol with each visit dated, tagged (recon, download, persistence, evasion…) and replayable in accelerated time, keeping the rhythm of the session.
 - **Indicators extracted**: URLs, domains and IPs found in the commands, defanged when copied.
 - **Credentials tried** and **other activity** (HTTP, FTP, Modbus, MQTT).
 
 Every panel has a fixed height and scrolls, so long histories stay readable.
+
+.. _dashboard-campaigns:
+
+Campaigns
+---------
+
+.. image:: campaigns.png
+   :alt: Campaigns list
+   :align: center
+
+|
+
+The **Campaigns** page lists the groups of attackers that the manager linked automatically (see :ref:`campaigns`): name, members and their top score, kill-chain stage (reconnaissance, access, execution, payload delivery), origin, protocols and last activity. Filter by name, ``#id``, evidence, country, protocol or sensor, and sort by last activity, size or score. The header shows when the clustering last ran.
+
+.. image:: campaign.png
+   :alt: Campaign detail
+   :align: center
+
+|
+
+``/campaigns/<id>`` explains one campaign:
+
+- **Why these IPs are linked**: each shared trait, its strength (strong link, supporting, weak) and how many members share it.
+- **Composition**: verdicts of the members, how many ran commands, downloaded a payload or logged in, and their countries.
+- **Activity** per day and protocol, **typical commands** with a real example of each, **usernames tried** and the **HTTP fingerprint** (user agents and paths).
+- **Member IPs**, each one linked to its profile, and the **network indicators** found in the members' commands, defanged when copied.
+- Actions: ask Inspektor about the campaign, open all its logs in the search, copy the member IPs, or export the campaign as a **STIX 2.1** bundle (campaign, indicators and relationships).
 
 Search
 ------
@@ -203,3 +231,14 @@ The ``/inspektor`` page is the chat with the AI threat analyst. When Inspektor i
 - **Thinking trace**: each reply has a collapsible panel listing every reasoning step, the tool called, its input and the output Inspektor saw.
 - **Generate report**: a full threat briefing over the whole network, **exportable to PDF**.
 - **Background runs**: you can leave the page while Inspektor works; a browser notification and an unread badge tell you when the answer is ready.
+
+Skills
+------
+
+.. image:: skills.png
+   :alt: Skills page
+   :align: center
+
+|
+
+The ``/skills`` page lists the procedures Inspektor follows (see :ref:`the skill list <inspektor-skills>`). Select a skill to read its full procedure, the tools it uses with their description, and the output format it asks for. Filter the list by name, description or tool. The page reads the files in ``manager/inspektor/skills/`` through the API, so it works even when Inspektor is disabled.

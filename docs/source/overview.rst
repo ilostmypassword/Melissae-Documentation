@@ -24,7 +24,7 @@ All sensor-to-manager communications are authenticated with mutual TLS using an 
 
 .. rubric:: Honeypot Modules
 
-Eight modules ship with v2.8: Web (Nginx + Apache), SSH, FTP, Telnet, Modbus/ICS and MQTT, plus two **CVE decoys** that reproduce real vulnerabilities to catch targeted exploitation:
+Eight modules ship with v2.9: Web (Nginx + Apache), SSH, FTP, Telnet, Modbus/ICS and MQTT, plus two **CVE decoys** that reproduce real vulnerabilities to catch targeted exploitation:
 
 - ``cve-2026-24061``: GNU inetutils telnetd authentication bypass (root shell).
 - ``cve-2021-41773``: Apache 2.4.49 path traversal and CGI command execution (CVE-2021-41773 / CVE-2021-42013), based on `vulhub <https://github.com/vulhub/vulhub/tree/master/httpd/CVE-2021-41773>`_.
@@ -38,19 +38,23 @@ Modules that hand out a shell run on an isolated Docker network whose outbound t
    :header-rows: 0
 
    * - **Overview**
-     - Key figures with trends vs the previous 24h, new alerts, live sensor topology and activity charts.
+     - Key figures with trends vs the previous 24h (including the number of campaigns), new alerts, live sensor topology and activity charts.
    * - **Alerts**
      - Keyboard-driven triage queue grouped by rule and source, "new since last visit" filter, bulk acknowledge / resolve, and the read-only catalog of the 18 detection rules.
    * - **Attackers**
      - Verdict list with STIX 2.1 export, GeoIP attack map and insights (credentials, HTTP paths, user agents, countries).
    * - **Attacker profile**
-     - Why this verdict, activity timeline, **shell session replay** with tagged commands, extracted IOCs, credentials tried and a shared analyst note.
+     - Why this verdict, activity timeline, **shell session replay** with tagged commands, extracted IOCs, credentials tried, campaign membership and a shared analyst note.
+   * - **Campaigns**
+     - Attackers linked automatically into campaigns, with the evidence that links them, their members, commands and indicators, and a STIX 2.1 export.
    * - **Search**
      - Server-side search in the Melissae Query Language (MQL) with logical operators and JSON export.
    * - **Sensors**
      - Fleet health, modules, unsent logs and egress firewall status per sensor.
    * - **Inspektor**
-     - Optional AI threat analyst (AWS Bedrock + LangChain) with chat and PDF threat briefings.
+     - Optional AI threat analyst (Amazon Bedrock + LangChain) with chat and PDF threat briefings.
+   * - **Skills**
+     - The procedures Inspektor follows, with the tools each one uses. Readable even when Inspektor is disabled.
 
 A sensor and period selector scopes every page, and ``Ctrl+K`` (``⌘+K`` on macOS) opens a command palette. See :doc:`dashboard` for the full per-page breakdown.
 
@@ -58,9 +62,13 @@ A sensor and period selector scopes every page, and ``Ctrl+K`` (``⌘+K`` on mac
 
 18 YAML detection rules rate each attacker from 0 to 100 (benign · suspicious · malicious). Every point of a verdict can be traced back to a rule. See :doc:`scoring`.
 
+.. rubric:: Campaign Clustering
+
+Every ten minutes the manager links attackers that behave the same way: same payload host or URL, identical shell script, or several rarer shared traits (commands, user agent, credential dictionary, HTTP paths). Each campaign explains why its members are linked, and an IP whose campaign counts a malicious member gets a score boost. See :ref:`campaigns`.
+
 .. rubric:: Inspektor AI Threat Analyst
 
-An optional AI analyst, **Inspektor**, runs on the manager on demand. Built on AWS Bedrock and LangChain, it investigates the live honeypot data through read-only tools, answers questions in a built-in chat, and produces SOC-ready threat briefings exportable to PDF. See :doc:`inspektor`.
+An optional AI analyst, **Inspektor**, runs on the manager on demand. Built on Amazon Bedrock and LangChain, it investigates the live honeypot data through read-only tools, answers questions in a built-in chat, and produces SOC-ready threat briefings exportable to PDF. See :doc:`inspektor`.
 
 .. rubric:: Automated Hygiene
 
