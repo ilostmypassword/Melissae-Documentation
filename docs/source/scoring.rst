@@ -80,7 +80,7 @@ Each rule is a YAML file under ``rules/`` (one file per rule, named ``MLSxxx.yml
 Built-in Rules
 --------------
 
-Eighteen rules ship with v2.9:
+Eighteen rules ship with v2.10:
 
 .. list-table::
    :header-rows: 1
@@ -92,10 +92,10 @@ Eighteen rules ship with v2.9:
      - Score
      - Notes
    * - MLS001
-     - Telnet CVE-2026-24061 authentication bypass (``cve:CVE-2026-24061``)
+     - Telnet CVE-2026-24061 authentication bypass (``cve:CVE-2026-24061 AND (kind:command OR action:"Root login successful")``)
      - critical
      - 85
-     - Any event from the decoy
+     - Passwordless root login or command in the root shell. Failed guesses on the decoy are a brute force (MLS013)
    * - MLS002
      - FTP brute-force (``protocol:ftp AND action:"Login failed"``)
      - high
@@ -173,9 +173,9 @@ Eighteen rules ship with v2.9:
      - Any traversal request to the decoy
    * - MLS017
      - Apache path traversal file disclosure (status 200 outside ``/cgi-bin/``)
-     - high
-     - 30
-     - The traversal returned a file
+     - critical
+     - 70
+     - The traversal returned a file: the attacker read data off the host, so the IP is malicious on its own
    * - MLS018
      - Command execution through Apache CGI traversal (``protocol:http AND kind:command``)
      - critical
@@ -237,6 +237,8 @@ Attackers rarely work alone: a botnet spreads the same dropper from hundreds of 
 **Noise control.** A trait shared by a large part of the observed IPs (a common user agent, ``root`` as a username, ``/`` as a path) does not link anyone. Private and reserved addresses, the sensors' own hosts and an attacker's own IP are ignored as indicators.
 
 **Stable ids.** A campaign keeps its ``#id`` from one run to the next as long as it keeps members of the previous run; when a campaign splits, the part with the most former members keeps the id. An id is never reused.
+
+**Names.** Each campaign is named after what its members have in common, as a *kind* and a *focus*: ``Shell dropper · 198.51.100.23`` (a payload host, with shell commands), ``Downloader · cdn.example.net``, ``Shell script · wget, chmod, busybox``, ``FTP upload · bot.sh``, ``MQTT · #``, ``Shell commands · curl``, ``HTTP tool · go-http-client/1.1``, ``Credential spraying · admin, oracle, pi +4``, ``HTTP probing · /.env, /wp-login.php`` or, when nothing else stands out, ``Linked activity · SSH, TELNET``. The strongest shared trait wins. Long values are shortened and ``+N`` counts the items left out. A user agent is reduced to the scanner it names (``masscan``, ``zgrab``, or ``odin-survey`` for ``Mozilla/5.0 (compatible; Odin-Survey/3.1)``), and a browser user agent to ``Browser UA (Windows)``. The API returns the parts as ``title: {kind, focus}`` next to the full ``name``.
 
 **Stage.** Each campaign gets the furthest kill-chain stage its members reached: reconnaissance, access (successful login), execution (shell commands) or payload delivery (download).
 

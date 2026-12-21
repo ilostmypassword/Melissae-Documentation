@@ -226,10 +226,10 @@ The sensor installer performs the following steps:
           log_path: "telnet/auth.log"
         cve-2026-24061:
           enabled: false
-          log_path: "cve/CVE-2026-24061/auth.log"
+          log_path: "telnetd/auth.log"
         cve-2021-41773:
           enabled: false
-          log_path: "cve/CVE-2021-41773/access.log"
+          log_path: "httpd/access.log"
 
    The native modules are enabled by default and the CVE decoys are disabled. ``expected_cn`` is the CN of the manager certificate: the sensor only accepts remote commands from it.
 
@@ -237,7 +237,9 @@ The sensor installer performs the following steps:
 
 7. **Egress firewall**: installs an iptables chain that drops every connection opened from the shell honeypots' network (``melissae-sh0``), so an attacker cannot use them to attack other hosts. On systemd hosts, two units are installed: ``melissae-egress.service`` re-applies the firewall at boot, before Docker, and ``melissae-sensor.service`` runs the daemon.
 
-8. **Admin SSH port**: see the warning above. You are asked whether to restart SSH immediately.
+8. **Persona**: draws the decoy identity of this sensor (accounts, hostname, web page, FTP passive ports, logs location) and saves it to ``sensor/.env`` (mode 600). Run ``persona`` to see it. See :ref:`sensor-persona`.
+
+9. **Admin SSH port**: see the warning above. You are asked whether to restart SSH immediately.
 
 
 Configuring Modules
@@ -274,7 +276,7 @@ Starting Services
 
    sensor:my-sensor [0 active] > start
 
-The shell honeypots are never started if the egress firewall cannot be applied. The sensor daemon runs on the host (through ``melissae-sensor.service`` when systemd is available, otherwise in the background with ``nohup``). It:
+The shell honeypots are never started if the egress firewall cannot be applied. On the first ``start``, the raw logs move to the persona's ``LOGS_ROOT`` and ``sensor/logs`` becomes a link to it. When the code changed since the images were built (after a ``git pull``, for example), ``start`` rebuilds them before starting the modules. The sensor daemon runs on the host (through ``melissae-sensor.service`` when systemd is available, otherwise in the background with ``nohup``). It:
 
 - parses the raw logs of the honeypots (incremental, hash-based deduplication);
 - buffers the events in a local SQLite database (up to 512 MB);
@@ -339,6 +341,28 @@ Run the poller by hand on the manager to see the exact error:
 - ``Connection refused``: the path is open but the sensor daemon is stopped; run ``start`` on the sensor.
 
 On the sensor, ``test-connection`` checks the mTLS channel to the manager and ``daemon-log`` shows the daemon's own log.
+
+.. _upgrading-to-2-10:
+
+Upgrading to 2.10
+-----------------
+
+v2.10 updates in place from v2.9:
+
+1. On the manager, run ``update``. On the next rule engine run (within a minute), a one-time migration cleans up the CVE-2026-24061 history: failed logins on the decoy lose their ``cve`` field and the MLS001 alerts they raised are deleted, then the verdicts are recalculated. Attackers that only brute forced the decoy keep their other detections (MLS013 for a Telnet brute force).
+2. On every sensor, **leave the console**, pull the code, and start the new console before updating. The v2.9 console cannot build the new images because the sensor has no persona yet:
+
+   .. code-block:: text
+
+      sensor:my-sensor [6 active] > exit
+      $ git pull --ff-only
+      $ ./melissae-sensor.sh
+      sensor:my-sensor [6 active] > update
+
+   The new console draws the persona, moves the raw logs to its ``LOGS_ROOT``, renames the CVE decoy log folders (``cve/CVE-2026-24061`` → ``telnetd``, ``cve/CVE-2021-41773`` → ``httpd``) without reading them again, and rebuilds the images. If an ``update`` from the old console already failed, the same steps fix it: ``start`` also rebuilds images that are older than the code.
+3. Open the FTP passive range shown by ``persona`` in each sensor's firewall, and set ``FTP_PASV_ADDRESS`` in ``sensor/.env`` when the sensor sits behind NAT (see :ref:`sensor-persona`).
+
+After the update, the accounts of v2.9 (``user:admin``, ``admin:telnet``, ``ftpuser:ftppass``) no longer work on the decoys: each sensor has its own.
 
 .. _upgrading-to-2-9:
 

@@ -128,10 +128,10 @@ Sensor CLI
      - Restart all services
    * -
      - ``build``
-     - Rebuild the honeypot images without cache
+     - Rebuild the honeypot images without cache. ``start`` also rebuilds them when the code changed since the last build
    * -
      - ``update``
-     - Stop modules and daemon, ``git pull --ff-only``, rebuild the honeypot images without cache, then prompt to restart enabled modules
+     - Stop modules and daemon, ``git pull --ff-only``, rebuild the honeypot images without cache, then prompt to restart enabled modules. When upgrading from v2.9, pull the code first: see :ref:`upgrading-to-2-10`
    * - **Modules**
      - ``list``
      - List available modules with their state
@@ -141,6 +141,9 @@ Sensor CLI
    * -
      - ``disable <module>``
      - Disable a module
+   * -
+     - ``persona [show|rotate]``
+     - Show the decoy identity of this sensor (accounts, hostname, web page, FTP passive ports, logs location), or draw a new one (then run ``restart``). See :ref:`sensor-persona`
    * - **Monitoring**
      - ``buffer``
      - Show the SQLite buffer status (pending events, size)

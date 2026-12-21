@@ -39,7 +39,10 @@ reaches it exclusively through the manager API proxy under ``/api/inspektor/*``.
      - Purpose
    * - ``GET /api/inspektor/status``
      - Return ``{enabled, ready, configured}``. ``configured`` is true when the
-       container has a Bedrock API key (``AWS_BEARER_TOKEN_BEDROCK``).
+       container has a Bedrock API key (``AWS_BEARER_TOKEN_BEDROCK``). The answer
+       is cached (10 seconds when Inspektor is up, 30 seconds otherwise); an
+       expired value is returned at once with ``stale: true`` while a new check
+       runs in the background. ``?refresh=1`` forces a fresh check.
    * - ``GET /api/inspektor/report``
      - Return the latest stored threat briefing (from the ``inspektor_report`` collection).
    * - ``POST /api/inspektor/generate``
@@ -48,7 +51,10 @@ reaches it exclusively through the manager API proxy under ``/api/inspektor/*``.
      - Send a conversational turn ``{message, history}`` and receive ``{reply}``.
 
 When Inspektor is disabled or unreachable, these proxy routes return a clean
-``503`` so the dashboard degrades gracefully. The skills are served separately by
+``503`` so the dashboard degrades gracefully. The check never blocks the API:
+looking up the container and calling its ``/health`` endpoint are bounded to a
+few seconds, so the Inspektor page opens at once even when the container does
+not exist. The skills are served separately by
 ``GET /api/skills``, which reads the skill files directly and works without
 Inspektor.
 
@@ -222,13 +228,27 @@ could not process this request"*. The actual cause is in the container logs
 Neither sensors nor logs are required for Inspektor to answer: these errors come
 from the Bedrock side (model access or model ID), not from the data.
 
+.. _using-inspektor:
+
 Using Inspektor
 ---------------
 
 Once enabled, Inspektor is available from the **Inspektor** page of the dashboard.
-The sidebar entry is always visible; while Inspektor is not configured, the page
-shows a three-step setup guide (run the ``inspektor`` command, enter your Bedrock
-API key, click **Check again**) instead of the chat.
+The sidebar entry is always visible; while Inspektor is not usable, the page
+shows a setup guide instead of the chat. The guide adapts to what is missing:
+
+- **Not set up**: the container is not running. Three steps: run
+  ``./melissae-manager.sh inspektor`` from ``manager/`` (with a copy button),
+  answer ``y`` and paste a Bedrock API key, then come back to the page.
+- **API key missing**: the container runs without a key; run ``inspektor`` again
+  and enter one.
+- **Starting**: the container and the key are there and Inspektor is loading its
+  tools.
+
+Three status checks (container, API key, agent) show where the setup stands. The
+page checks again on its own (every 5 seconds while Inspektor starts, every 30
+seconds otherwise, only while the tab is visible) and opens the chat by itself
+as soon as Inspektor is ready. **Check again** forces an immediate check.
 
 - **Chat** — ask about attackers, alerts, kill-chains or the overall network state
   and get grounded, technical answers. Inspektor runs only when you ask; you can

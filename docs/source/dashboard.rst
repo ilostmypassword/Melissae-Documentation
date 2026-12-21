@@ -225,7 +225,7 @@ Inspektor
 
 |
 
-The ``/inspektor`` page is the chat with the AI threat analyst. When Inspektor is not configured, it shows a short setup guide instead (see :doc:`inspektor`).
+The ``/inspektor`` page is the chat with the AI threat analyst. When Inspektor is not usable, it shows a setup guide instead: it says what is missing (container, Bedrock API key, or Inspektor still starting), gives the command to copy, checks again on its own and opens the chat as soon as Inspektor is ready (see :ref:`using-inspektor`).
 
 - **Chat**: ask about attackers, alerts, kill chains or the state of the hive and get answers grounded in the data. The conversation is kept in the browser.
 - **Thinking trace**: each reply has a collapsible panel listing every reasoning step, the tool called, its input and the output Inspektor saw.

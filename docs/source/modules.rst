@@ -1,7 +1,7 @@
 Modules
 =======
 
-Every honeypot is a container, so contributors can add new modules easily. v2.9 ships **6 native modules** and **2 CVE decoys**. The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
+Every honeypot is a container, so contributors can add new modules easily. v2.10 ships **6 native modules** and **2 CVE decoys**. The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
 
 .. note::
 
@@ -28,12 +28,12 @@ Summary
      - melissae_ssh
      - 22
      - Isolated
-     - Weak credentials by design, real shell
+     - Weak credentials drawn per sensor, real shell
    * - ``ftp``
      - melissae_ftp
-     - 21
+     - 21 + passive range
      - Default
-     - Weak credentials by design
+     - Weak credentials drawn per sensor, passive ports drawn per sensor
    * - ``modbus``
      - melissae_modbus
      - 502
@@ -48,7 +48,7 @@ Summary
      - melissae_telnet
      - 23
      - Isolated
-     - Weak credentials by design, real shell
+     - Weak credentials drawn per sensor, real shell
    * - ``cve-2026-24061``
      - melissae_cve_2026_24061
      - 23
@@ -85,6 +85,64 @@ System services:
      - 8444
      - Health and command endpoint, manager only
 
+.. _sensor-persona:
+
+Sensor Persona
+--------------
+
+Up to v2.9, every sensor shipped the same accounts, hostnames, web page and log paths, so a scanner could recognize a Melissae honeypot from a single connection. Since v2.10 each sensor draws its own **persona** the first time it runs ``install``, ``start`` or ``update``, and keeps it in ``sensor/.env`` (mode 600):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Key
+     - Used for
+   * - ``SHELL_HOSTNAME``
+     - Hostname of the ``ssh``, ``telnet`` and ``cve-2026-24061`` containers, in the style of a cloud or VPS host (``ip-10-21-57-239``, ``srv-web-03``, ``atlas-07``, ``vmi4821937``…)
+   * - ``SHELL_USER`` / ``SHELL_PASSWORD``
+     - The weak account of ``ssh`` and ``telnet``, picked from common brute-force pairs (``admin:admin123``, ``pi:raspberry``, ``oracle:oracle``…)
+   * - ``FTP_USER`` / ``FTP_PASSWORD``
+     - The weak FTP account (``ftp:ftp123``, ``upload:upload``, ``backup:backup``…)
+   * - ``FTP_PASV_MIN`` / ``FTP_PASV_MAX``
+     - The FTP passive port range: ten ports drawn between 30000 and 60000
+   * - ``FTP_PASV_ADDRESS``
+     - The address announced in passive replies. Filled with the sensor's public IPv4 when it has one, empty otherwise
+   * - ``WEB_SITE`` / ``WEB_BRAND``
+     - The page served by the web module (``nginx-welcome``, ``maintenance``, ``coming-soon`` or ``portal``) and the company name it shows
+   * - ``LOGS_ROOT``
+     - Where the raw honeypot logs live on the host (``/srv/docker/log``, ``/opt/stack/log``…). ``sensor/logs`` becomes a link to it, so the logs path seen from inside a container no longer names Melissae
+
+Show and change it from the sensor CLI:
+
+.. code-block:: text
+
+   sensor:my-sensor [6 active] > persona
+   SHELL_HOSTNAME    ip-10-21-57-239
+   SHELL_USER        guest
+   SHELL_PASSWORD    guest
+   FTP_USER          ftpuser
+   FTP_PASSWORD      123456
+   FTP_PASV_MIN      56650
+   FTP_PASV_MAX      56659
+   FTP_PASV_ADDRESS  (unset)
+   WEB_SITE          maintenance
+   WEB_BRAND         Oakport Networks
+   LOGS_ROOT         /opt/stack/log
+
+   sensor:my-sensor [6 active] > persona rotate    # draw new values, then run restart
+
+- **Edit by hand**: change a value in ``sensor/.env``, then ``restart``. The CLI checks every value before it starts the modules and refuses an invalid one (reserved user names such as ``root``, an out-of-range port, an unknown site).
+- ``persona rotate`` draws everything again except ``LOGS_ROOT``, and rewrites the web page.
+- The credentials of v2.9 and older (``user:admin``, ``admin:telnet``, ``ftpuser:ftppass``) are never drawn: they are part of the public fingerprint.
+- The modules refuse to start without a persona: run them with ``melissae-sensor.sh``, not with ``docker compose`` directly.
+
+.. important::
+
+   Open the FTP passive range shown by ``persona`` in the sensor's firewall, next to port 21. When the sensor sits behind NAT, or has no public address of its own (cloud instance with an elastic IP), set ``FTP_PASV_ADDRESS`` to its public IPv4, otherwise clients connect to the private address and transfers fail.
+
+The decoys also behave like the stock software they imitate: the web proxy answers with nginx's own error pages and status codes, the FTP server with vsftpd's stock banner and replies, and the shells log through the system's own syslog. Nothing in the files an attacker can read inside a container names Melissae.
+
 Shell Isolation & Log Integrity
 -------------------------------
 
@@ -93,7 +151,7 @@ The modules that hand out a shell (``ssh``, ``telnet`` and both CVE decoys) run 
 - **No outbound access**: the egress firewall (``melissae-firewall.sh``) drops every connection opened from this network, so a compromised honeypot cannot be used to attack other hosts or download payloads. The ``Sensors`` page shows its state for each sensor, and ``firewall status`` shows it on the sensor.
 - **No container-to-container traffic** on the network.
 - **Logs out of the attacker's reach**: the authentication log and ``/dev/log`` cannot be written by the session user, and the client IP comes from the connection itself, never from reverse DNS (an attacker controls their own PTR record).
-- **Commands attributed to real logins**: the sensor accepts a shell command only from an IP that logged in to the same module within the last 24 hours, so forged lines in ``commands.log`` cannot blame an arbitrary address.
+- **Commands attributed to real logins**: the shells send each command through syslog (facility ``local6``) to ``commands.log``, and the sensor accepts a command only from an IP that logged in to the same module within the last 24 hours, so forged lines cannot blame an arbitrary address. Authentication lines are only accepted from root-owned processes, so the session user cannot forge a login.
 
 .. warning::
 
@@ -147,8 +205,8 @@ Web
      "user-agent": "Mozilla/5.0"
    }
 
-- The proxy and web server configuration lives in ``modules/web/conf``.
-- Put the files of the website you want to expose in ``modules/web/server``.
+- The proxy and web server configuration lives in ``modules/web/conf``. The proxy keeps nginx's stock behaviour: its own error pages and ``405`` for unsupported methods.
+- The Apache sites serve ``sensor/persona/web/``, written from the persona (``WEB_SITE``, ``WEB_BRAND``). To expose your own website, replace the files in that folder: they are kept until the next ``persona rotate``.
 
 SSH
 ---
@@ -168,11 +226,11 @@ SSH
 
    [
      {"protocol": "ssh", "ip": "203.0.113.7", "action": "Login failed", "user": "root", "port": 51022},
-     {"protocol": "ssh", "ip": "203.0.113.7", "action": "Login successful", "user": "user", "port": 51040},
+     {"protocol": "ssh", "ip": "203.0.113.7", "action": "Login successful", "user": "guest", "port": 51040},
      {"protocol": "ssh", "ip": "203.0.113.7", "action": "uname -a", "kind": "command"}
    ]
 
-- Credentials are set in ``modules/ssh/Dockerfile`` (default: ``user:admin``).
+- The account comes from the persona (``SHELL_USER`` / ``SHELL_PASSWORD``), the hostname from ``SHELL_HOSTNAME``. No account is built into the image.
 - Every command typed in the shell is logged as a ``kind: command`` event and shows up in the attacker's shell session replay.
 
 FTP
@@ -194,16 +252,16 @@ FTP
    [
      {"protocol": "ftp", "ip": "203.0.113.7", "action": "Connection established"},
      {"protocol": "ftp", "ip": "203.0.113.7", "action": "Login failed", "user": "anonymous"},
-     {"protocol": "ftp", "ip": "203.0.113.7", "action": "Login successful", "user": "ftpuser"},
-     {"protocol": "ftp", "ip": "203.0.113.7", "action": "PUT /bot.sh (2048 bytes)", "user": "ftpuser"},
-     {"protocol": "ftp", "ip": "203.0.113.7", "action": "DELETE /bot.sh", "user": "ftpuser"}
+     {"protocol": "ftp", "ip": "203.0.113.7", "action": "Login successful", "user": "backup"},
+     {"protocol": "ftp", "ip": "203.0.113.7", "action": "PUT /bot.sh (2048 bytes)", "user": "backup"},
+     {"protocol": "ftp", "ip": "203.0.113.7", "action": "DELETE /bot.sh", "user": "backup"}
    ]
 
 - Each transfer produces **one event** with its outcome: ``PUT /file (N bytes)`` or ``GET /file (N bytes)`` when it succeeds, ``(failed)`` when the server refuses it, and ``(refused)`` when the client never opened the data connection. Other commands are logged as ``LIST``, ``CD``, ``MKDIR``, ``RMDIR``, ``DELETE``, ``RENAME FROM`` / ``RENAME TO``, ``SITE``…
 - Commands typed after a login are not counted as credential attempts.
-- The folder shared with the container is ``modules/ftp/server``: uploaded files land in ``modules/ftp/server/ftpuser/``, which git ignores. The base configuration is ``modules/ftp/conf/vsftpd.conf``.
-- Credentials are set in ``modules/ftp/Dockerfile`` (default: ``ftpuser:ftppass``).
-- The server only supports **active mode** (``PORT``): passive mode is disabled, so a client that insists on it can log in but cannot list or transfer files.
+- The folder shared with the container is ``modules/ftp/server``: uploaded files land in ``modules/ftp/server/<FTP_USER>/``, which git ignores. The base configuration is ``modules/ftp/conf/vsftpd.conf``.
+- The account comes from the persona (``FTP_USER`` / ``FTP_PASSWORD``) and is created when the container starts. No account is built into the image.
+- Both **active** (``PORT``) and **passive** (``PASV``) modes work. Passive mode uses the persona's port range (``FTP_PASV_MIN``–``FTP_PASV_MAX``), published by the container: open it in the sensor's firewall, and set ``FTP_PASV_ADDRESS`` behind NAT (see :ref:`sensor-persona`).
 
 Modbus
 ------
@@ -270,12 +328,12 @@ Telnet
 
    [
      {"protocol": "telnet", "ip": "203.0.113.7", "action": "Login failed", "user": "admin"},
-     {"protocol": "telnet", "ip": "203.0.113.7", "action": "Login successful", "user": "admin"},
-     {"protocol": "telnet", "ip": "203.0.113.7", "action": "cat /proc/cpuinfo", "user": "admin", "kind": "command"}
+     {"protocol": "telnet", "ip": "203.0.113.7", "action": "Login successful", "user": "guest"},
+     {"protocol": "telnet", "ip": "203.0.113.7", "action": "cat /proc/cpuinfo", "user": "guest", "kind": "command"}
    ]
 
-- Credentials are set in ``modules/telnet/Dockerfile`` (default: ``admin:telnet``).
-- Raw logs are written to ``sensor/logs/telnet/`` (``auth.log`` and ``commands.log``).
+- The account and hostname come from the persona (``SHELL_USER`` / ``SHELL_PASSWORD``, ``SHELL_HOSTNAME``), as for SSH.
+- Raw logs are written to ``sensor/logs/telnet/`` (``auth.log`` and ``commands.log``), where ``sensor/logs`` links to the persona's ``LOGS_ROOT``.
 
 CVE Decoys
 ----------
@@ -319,7 +377,7 @@ CVE-2026-24061: Telnet authentication bypass
      {"protocol": "telnet", "ip": "203.0.113.7", "action": "id", "user": "root", "kind": "command", "cve": "CVE-2026-24061"}
    ]
 
-Detected by rule MLS001. The container has a read-only root filesystem, a reduced set of capabilities and tight resource limits.
+Failed guesses on the decoy (a root brute force that never used the bypass) are recorded as ordinary Telnet login failures, without the ``cve`` field, and fall under MLS013. Rule MLS001 only fires on an actual exploitation: the passwordless ``Root login successful`` or a command typed in the root shell. The container has a read-only root filesystem, a reduced set of capabilities and tight resource limits.
 
 CVE-2021-41773 / CVE-2021-42013: Apache path traversal and CGI command execution
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -352,7 +410,7 @@ The decoy records the request body (up to 8 KB) and the response status. A trave
      {"protocol": "http", "ip": "203.0.113.7", "action": "id", "user": "daemon", "kind": "command", "status": 200, "cve": "CVE-2021-41773"}
    ]
 
-Detection: MLS016 (traversal attempt), MLS017 (file disclosed: status 200 outside ``/cgi-bin/``) and MLS018 (command execution). The commands also appear in the attacker's shell session replay.
+Detection: MLS016 (traversal attempt, high), MLS017 (file disclosed: status 200 outside ``/cgi-bin/``, critical) and MLS018 (command execution, critical). The commands also appear in the attacker's shell session replay.
 
 To check the decoy after enabling it, use the public proof-of-concept requests from vulhub:
 
