@@ -6,8 +6,8 @@ project = 'Melissae'
 copyright = '2025, h3ik0 & Cie.'
 author = 'h3ik0'
 
-release = '2.10'
-version = '2.10.0'
+release = '2.11'
+version = '2.11.0'
 
 # -- General configuration
 

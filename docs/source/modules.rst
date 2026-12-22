@@ -1,7 +1,7 @@
 Modules
 =======
 
-Every honeypot is a container, so contributors can add new modules easily. v2.10 ships **6 native modules** and **2 CVE decoys**. The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
+Every honeypot is a container, so contributors can add new modules easily. v2.11 ships **6 native modules** and **2 CVE decoys**. The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
 
 .. note::
 
@@ -157,6 +157,41 @@ The modules that hand out a shell (``ssh``, ``telnet`` and both CVE decoys) run 
 
    ``cve-2026-24061`` hands out a real root shell inside its container, so nothing inside that container is safe from the attacker. Its events show what the attacker did, but they are not tamper-proof: an attacker can still replay commands under an IP that has logged in.
 
+.. _decoy-limits:
+
+Resource Limits
+---------------
+
+Every decoy container runs with ``no-new-privileges``, so a process cannot gain rights through a setuid binary, and with a cap on its memory and its number of processes. A fork bomb or a memory leak started by an attacker stays inside its container:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 25 25
+
+   * - Container
+     - Memory
+     - Processes
+   * - melissae_apache1, melissae_apache2
+     - 512 MB
+     - 512
+   * - melissae_ftp
+     - 256 MB
+     - 512
+   * - melissae_ssh, melissae_telnet, melissae_modbus
+     - 256 MB
+     - 256
+   * - melissae_proxy, melissae_mqtt
+     - 256 MB
+     - 64
+   * - melissae_cve_2021_41773
+     - 128 MB
+     - 96
+   * - melissae_cve_2026_24061
+     - 128 MB
+     - 64
+
+The Docker logs of each container are capped at three files of 10 MB, so an attacker cannot fill the disk through them. The raw honeypot logs that the sensor parses are separate files, under the persona's ``LOGS_ROOT``.
+
 Event Format
 ------------
 
@@ -206,6 +241,7 @@ Web
    }
 
 - The proxy and web server configuration lives in ``modules/web/conf``. The proxy keeps nginx's stock behaviour: its own error pages and ``405`` for unsupported methods.
+- Every request is recorded, whatever its method. A line that is not valid HTTP (a TLS handshake or a binary probe sent to port 80, for example) is recorded with the action ``INVALID`` and its raw content in ``path``.
 - The Apache sites serve ``sensor/persona/web/``, written from the persona (``WEB_SITE``, ``WEB_BRAND``). To expose your own website, replace the files in that folder: they are kept until the next ``persona rotate``.
 
 SSH
@@ -231,6 +267,7 @@ SSH
    ]
 
 - The account comes from the persona (``SHELL_USER`` / ``SHELL_PASSWORD``), the hostname from ``SHELL_HOSTNAME``. No account is built into the image.
+- Each login attempt produces **one event**, including the repeated attempts that syslog groups on a single line.
 - Every command typed in the shell is logged as a ``kind: command`` event and shows up in the attacker's shell session replay.
 
 FTP
@@ -309,6 +346,8 @@ MQTT
      {"protocol": "mqtt", "ip": "203.0.113.7", "action": "Client connected"},
      {"protocol": "mqtt", "ip": "203.0.113.7", "action": "Subscribe to \"#\"", "user": "auto-1F2A"}
    ]
+
+- A subscription to several topics produces one event per topic. ``user`` is the MQTT client id.
 
 Telnet
 ------

@@ -133,6 +133,8 @@ This command:
 - creates a one-time enrollment token (64 hex characters, **10-minute TTL**);
 - registers the sensor in MongoDB with the ``pending`` status.
 
+When the name already has a certificate, ``enroll`` asks for a confirmation (``yes``): the old certificate is revoked, and that sensor stops sending events until it is installed again with the new token.
+
 It prints the exact command to run on the sensor:
 
 .. code-block:: text
@@ -276,11 +278,11 @@ Starting Services
 
    sensor:my-sensor [0 active] > start
 
-The shell honeypots are never started if the egress firewall cannot be applied. On the first ``start``, the raw logs move to the persona's ``LOGS_ROOT`` and ``sensor/logs`` becomes a link to it. When the code changed since the images were built (after a ``git pull``, for example), ``start`` rebuilds them before starting the modules. The sensor daemon runs on the host (through ``melissae-sensor.service`` when systemd is available, otherwise in the background with ``nohup``). It:
+The shell honeypots are never started if the egress firewall cannot be applied. ``start`` ends with an error when a service could not start: ``status`` shows which one. On the first ``start``, the raw logs move to the persona's ``LOGS_ROOT`` and ``sensor/logs`` becomes a link to it. When the code changed since the images were built (after a ``git pull``, for example), ``start`` rebuilds them before starting the modules. The sensor daemon runs on the host (through ``melissae-sensor.service`` when systemd is available, otherwise in the background with ``nohup``). It:
 
 - parses the raw logs of the honeypots (incremental, hash-based deduplication);
 - buffers the events in a local SQLite database (up to 512 MB);
-- pushes batches (up to 500 events) to ``POST /api/ingest`` every 10 seconds over mTLS;
+- pushes batches (up to 500 events or 3 MB) to ``POST /api/ingest`` every 10 seconds over mTLS;
 - exposes the health and command endpoint on port 8444 for the manager;
 - backs off exponentially (up to 5 minutes) when the manager is unreachable.
 
@@ -311,7 +313,7 @@ Sign in with the credentials set during ``install``. Your browser shows a securi
 
    - ``pending``: the token was generated, the sensor has not enrolled yet.
    - ``enrolled``: the sensor completed ``/api/enroll``, the manager has not polled it yet.
-   - ``healthy`` / ``degraded`` / ``unreachable``: written by the health poller (``scripts/health_poller.py``, every minute), which queries ``GET https://<sensor>:8444/health`` over mTLS. Log pushes do **not** update the status.
+   - ``healthy`` / ``degraded`` / ``unreachable``: written by the health poller (``scripts/health_poller.py``, every minute), which queries ``GET https://<sensor>:8444/health`` over mTLS. Log pushes do **not** update the status. A sensor is not reported unreachable during the 15 minutes that follow its enrollment, the time to finish the installation.
 
    The sensor should turn ``healthy`` within about a minute after the daemon starts. If it stays ``unreachable``, see :ref:`sensor-unreachable`.
 
@@ -342,12 +344,30 @@ Run the poller by hand on the manager to see the exact error:
 
 On the sensor, ``test-connection`` checks the mTLS channel to the manager and ``daemon-log`` shows the daemon's own log.
 
+.. _upgrading-to-2-11:
+
+Upgrading to 2.11
+-----------------
+
+v2.11 updates in place from v2.10:
+
+1. On the manager, run ``update`` and accept the restart.
+2. On every sensor, run ``update`` and accept the restart. The decoys are created again with their new memory, process and log limits (see :ref:`decoy-limits`). The persona, the logs and the buffer are kept.
+3. Leave each console (``exit``) and open it again: the one that ran ``update`` still has the v2.10 commands.
+
+There is nothing to migrate and the sensors do not need to be enrolled again. Know what changes:
+
+- **Five new rules** (MLS019 to MLS023) apply to the events received from now on, not to the past ones. MLS012 now detects Nmap on every protocol, not only HTTP.
+- **Campaigns** show their confidence, detections, pace and evolution from the first clustering after the update. Members of a campaign with loose links no longer get the score boost, so some verdicts can go down.
+- **Settings are checked**: a value out of range is replaced by the default. If you keep logs for more than 3650 days, note that ``MELISSAE_LOG_RETENTION_DAYS`` above that limit now means 30 days: lower it **before** updating.
+- **Manager certificate**: it is valid for one year. ``certs renew manager`` renews it without enrolling the sensors again (see :doc:`cli-reference`).
+
 .. _upgrading-to-2-10:
 
 Upgrading to 2.10
 -----------------
 
-v2.10 updates in place from v2.9:
+v2.10 and v2.11 update in place from v2.9. These steps bring you to the current version directly; read :ref:`upgrading-to-2-11` too for what it changes.
 
 1. On the manager, run ``update``. On the next rule engine run (within a minute), a one-time migration cleans up the CVE-2026-24061 history: failed logins on the decoy lose their ``cve`` field and the MLS001 alerts they raised are deleted, then the verdicts are recalculated. Attackers that only brute forced the decoy keep their other detections (MLS013 for a Telnet brute force).
 2. On every sensor, **leave the console**, pull the code, and start the new console before updating. The v2.9 console cannot build the new images because the sensor has no persona yet:

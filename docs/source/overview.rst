@@ -24,7 +24,7 @@ All sensor-to-manager communications are authenticated with mutual TLS using an 
 
 .. rubric:: Honeypot Modules
 
-Eight modules ship with v2.10: Web (Nginx + Apache), SSH, FTP, Telnet, Modbus/ICS and MQTT, plus two **CVE decoys** that reproduce real vulnerabilities to catch targeted exploitation:
+Eight modules ship with v2.11: Web (Nginx + Apache), SSH, FTP, Telnet, Modbus/ICS and MQTT, plus two **CVE decoys** that reproduce real vulnerabilities to catch targeted exploitation:
 
 - ``cve-2026-24061``: GNU inetutils telnetd authentication bypass (root shell).
 - ``cve-2021-41773``: Apache 2.4.49 path traversal and CGI command execution (CVE-2021-41773 / CVE-2021-42013), based on `vulhub <https://github.com/vulhub/vulhub/tree/master/httpd/CVE-2021-41773>`_.
@@ -40,13 +40,13 @@ Each sensor draws its own decoy identity (accounts, hostname, web page, FTP pass
    * - **Overview**
      - Key figures with trends vs the previous 24h (including the number of campaigns), new alerts, live sensor topology and activity charts.
    * - **Alerts**
-     - Keyboard-driven triage queue grouped by rule and source, "new since last visit" filter, bulk acknowledge / resolve, and the read-only catalog of the 18 detection rules.
+     - Keyboard-driven triage queue grouped by rule and source, "new since last visit" filter, bulk acknowledge / resolve with undo, and the read-only catalog of the 23 detection rules.
    * - **Attackers**
      - Verdict list with STIX 2.1 export, GeoIP attack map and insights (credentials, HTTP paths, user agents, countries).
    * - **Attacker profile**
      - Why this verdict, activity timeline, **shell session replay** with tagged commands, extracted IOCs, credentials tried, campaign membership and a shared analyst note.
    * - **Campaigns**
-     - Attackers linked automatically into campaigns, with the evidence that links them, their members, commands and indicators, and a STIX 2.1 export.
+     - Attackers linked automatically into campaigns, with the evidence that links them, how solid it is, the rules and MITRE ATT&CK techniques they triggered, how the campaign grows and merges, and a STIX 2.1 export.
    * - **Search**
      - Server-side search in the Melissae Query Language (MQL) with logical operators and JSON export.
    * - **Sensors**
@@ -60,11 +60,11 @@ A sensor and period selector scopes every page, and ``Ctrl+K`` (``⌘+K`` on mac
 
 .. rubric:: Rule-Based Scoring
 
-18 YAML detection rules rate each attacker from 0 to 100 (benign · suspicious · malicious). Every point of a verdict can be traced back to a rule. See :doc:`scoring`.
+23 YAML detection rules rate each attacker from 0 to 100 (benign · suspicious · malicious). Every point of a verdict can be traced back to a rule. See :doc:`scoring`.
 
 .. rubric:: Campaign Clustering
 
-Every ten minutes the manager links attackers that behave the same way: same payload host or URL, identical shell script, or several rarer shared traits (commands, user agent, credential dictionary, HTTP paths). Each campaign explains why its members are linked, and an IP whose campaign counts a malicious member gets a score boost. See :ref:`campaigns`.
+Every ten minutes the manager links attackers that behave the same way: same payload host or URL, identical shell script, or several rarer shared traits (commands, user agent, credential dictionary, HTTP paths). Each campaign explains why its members are linked and how solid the links are, keeps the history of its merges and splits, flags the ARTEX framework when a member left its traces, and raises the score of an IP whose campaign counts a malicious member. See :ref:`campaigns`.
 
 .. rubric:: Inspektor AI Threat Analyst
 
@@ -72,4 +72,4 @@ An optional AI analyst, **Inspektor**, runs on the manager on demand. Built on A
 
 .. rubric:: Automated Hygiene
 
-A non-destructive scheduled purge recycles idle benign threat documents (rebuilt from the logs on the next run) and trims logs older than the retention window (30 days by default).
+A scheduled purge deletes the logs older than the retention window (30 days by default).

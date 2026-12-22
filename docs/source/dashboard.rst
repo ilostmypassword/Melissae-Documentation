@@ -11,7 +11,9 @@ Common Controls
 - **Health banner**: a banner appears when a sensor is unreachable or degraded. It can be dismissed until the situation changes.
 - **Attacker links**: every IP in the dashboard opens the attacker's profile, and every ``#id`` badge opens the campaign.
 - **Times**: every date and time is shown in UTC.
-- **Polling**: pages refresh on their own and pause while the browser tab is hidden.
+- **Polling**: pages refresh on their own and pause while the browser tab is hidden. When a refresh fails, the page keeps the last data received, says so and offers to retry.
+- **Links that keep the view**: the filters and sorting of the alerts, attackers, campaigns and search lists are kept in the URL, so a link or a page reload opens the same list.
+- **Keyboard and small screens**: rows, map markers and topology nodes can be reached with ``Tab`` and opened with ``Enter``. The layout adapts to phones and tablets.
 
 Overview
 --------
@@ -26,7 +28,7 @@ The home page answers "what is happening right now" (refreshed every 30 seconds)
 
 - **Key figures**: events, attackers, campaigns, intrusions (successful logins), CVE exploits and healthy sensors, with the trend vs the previous 24h. The campaign count turns red when a campaign reached the execution or payload stage; click it to open the Campaigns page.
 - **New alerts**: the latest alerts not yet triaged, one row per rule and source with a hit count. *Triage* opens the Alerts queue.
-- **Live sensor activity**: an interactive **manager → sensors → modules** topology with live health. Nodes can be dragged, zoomed and fitted to the view; the layout is saved in the browser.
+- **Live sensor activity**: an interactive **manager → sensors → modules** topology with live health. Drag nodes to move them, use ``Ctrl`` (``⌘`` on macOS) + scroll to zoom, and click a protocol to search its events on that sensor. The layout is saved in the browser.
 
 .. image:: overview-activity.png
    :alt: Activity charts of the Overview page
@@ -49,8 +51,9 @@ The **Queue** tab is the triage surface of the rule-based alerting engine (refre
 
 - **Grouped by rule and source**: one row per rule and IP with its hit count and last occurrence; expand a group to see each alert, or switch to the flat view.
 - **New since last visit**: alerts raised since your previous visit are highlighted and can be isolated in one key.
-- **Filters**: status (``new`` / ``acknowledged`` / ``resolved`` / all) and severity (``critical`` / ``high`` / ``medium`` / ``low``).
+- **Filters**: status (active, the default, which is new and acknowledged; or ``new`` / ``acknowledged`` / ``resolved`` / all), severity (``critical`` / ``high`` / ``medium`` / ``low``) and rule.
 - **Bulk actions**: acknowledge, resolve or re-open a selection or a whole group.
+- **Undo**: for 10 seconds after a change, *Undo* (or ``z``) gives each alert its previous status back. If the change could not be saved, a message says so.
 - **Drill-down**: from an alert, open the attacker profile or the events that triggered it.
 
 Keyboard shortcuts (press ``?`` to display them):
@@ -67,6 +70,8 @@ Keyboard shortcuts (press ``?`` to display them):
      - Select row
    * - ``a`` / ``r`` / ``u``
      - Acknowledge / resolve / re-open (selection or row)
+   * - ``z``
+     - Undo the last status change
    * - ``e``
      - Expand / collapse group
    * - ``o`` / ``Enter``
@@ -84,7 +89,7 @@ Keyboard shortcuts (press ``?`` to display them):
 
 |
 
-The **Detection rules** tab lists the 18 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`).
+The **Detection rules** tab lists the 23 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`).
 
 Sensors
 -------
@@ -101,7 +106,10 @@ The ``/sensors`` page shows the fleet (refreshed every 15 seconds). For each sen
 - host, version, uptime, last push and last health check;
 - **unsent logs** waiting in the local buffer;
 - **egress firewall** state of the shell honeypots (active / inactive / unknown);
-- modules with their running or stopped state.
+- modules with their running or stopped state;
+- a link to its events of the last 24 hours.
+
+A sensor that was just enrolled shows what it is waiting for (its installation, or its first health check) instead of an error.
 
 Attackers
 ---------
@@ -114,7 +122,7 @@ Attackers
 
 The **Attackers** page has three tabs.
 
-**List**: every attacker in scope with its verdict and score, campaign, origin, protocols, top detections, alert count and last activity. Filter by verdict (with the count of each), by campaign or by attackers with an analyst note, sort, and export the listed attackers as a **STIX 2.1** bundle.
+**List**: every attacker in scope with its verdict and score, campaign, origin, protocols, top detections, alert count and last activity. Filter by verdict (with the count of each), by campaign or by attackers with an analyst note, sort, and export the listed attackers as a **STIX 2.1** bundle. The page loads the 2,000 highest scores of the scope and says so when there are more.
 
 .. image:: attack-map.png
    :alt: GeoIP attack map
@@ -122,7 +130,7 @@ The **Attackers** page has three tabs.
 
 |
 
-**Map**: a world map of attack origins with the top countries. Private sources (internal networks) are listed in a separate table, as they cannot be geolocated.
+**Map**: a world map of attack origins with the top countries. Drag to pan, ``Ctrl`` (``⌘`` on macOS) + scroll or the buttons to zoom, and click a marker to open its attackers. Private sources (internal networks) are listed in a separate table, as they cannot be geolocated.
 
 Public IPs are geolocated with the `ip-api.com <https://ip-api.com/>`_ batch API (free tier, no API key). Results are cached in MongoDB, and coordinates and fields are validated before storage.
 
@@ -174,7 +182,9 @@ Campaigns
 
 |
 
-The **Campaigns** page lists the groups of attackers that the manager linked automatically (see :ref:`campaigns`): name, members and their top score, kill-chain stage (reconnaissance, access, execution, payload delivery), origin, protocols and last activity. Filter by name, ``#id``, evidence, country, protocol or sensor, and sort by last activity, size or score. The header shows when the clustering last ran.
+The **Campaigns** page lists the groups of attackers that the manager linked automatically (see :ref:`campaigns`): name, members and their top score, kill-chain stage (reconnaissance, access, execution, payload delivery), origin, protocols and last activity. Filter by name, ``#id``, evidence, rule, country, protocol or sensor, and sort by last activity, size, score or new members. A second filter keeps the campaigns that are new or active, have new members, have an attribution, or are dormant. The header shows when the clustering last ran.
+
+Tags mark what stands out: the attribution (``ARTEX`` or ``Agentic tradecraft``), a new or dormant campaign, the number of members that joined in the last 24 hours, and loose links.
 
 .. image:: campaign.png
    :alt: Campaign detail
@@ -184,11 +194,15 @@ The **Campaigns** page lists the groups of attackers that the manager linked aut
 
 ``/campaigns/<id>`` explains one campaign:
 
-- **Why these IPs are linked**: each shared trait, its strength (strong link, supporting, weak) and how many members share it.
-- **Composition**: verdicts of the members, how many ran commands, downloaded a payload or logged in, and their countries.
+- **Why these IPs are linked**: the confidence (tight, mixed or loose links), then each shared trait, its strength (strong link, supporting, weak) and how many members share it.
+- **What the members triggered**: the detection rules matched by the members, most severe first, and their MITRE ATT&CK techniques. Click a rule to open its alerts.
+- **Composition**: verdicts of the members, how many reached each kill-chain stage, their shell pace (scripted, machine-paced or irregular) and their countries.
+- **Evolution**: size over time, members that joined in the last 24 hours, and merges and splits with links to the other campaigns.
 - **Activity** per day and protocol, **typical commands** with a real example of each, **usernames tried** and the **HTTP fingerprint** (user agents and paths).
-- **Member IPs**, each one linked to its profile, and the **network indicators** found in the members' commands, defanged when copied.
-- Actions: ask Inspektor about the campaign, open all its logs in the search, copy the member IPs, or export the campaign as a **STIX 2.1** bundle (campaign, indicators and relationships).
+- **Member IPs**, each one linked to its profile, with the date it joined, and the **network indicators** found in the members' commands, defanged when copied.
+- Actions: ask Inspektor about the campaign, open all its logs in the search, copy the member IPs, or export the campaign as a **STIX 2.1** bundle (campaign, indicators, MITRE ATT&CK techniques, the framework when one is identified, and relationships).
+
+The link of a campaign that was merged opens the campaign that absorbed it.
 
 Search
 ------
@@ -203,6 +217,7 @@ The search runs on the server, in the **Melissae Query Language** (the same lang
 
 - field filters: ``protocol``, ``ip``, ``action``, ``user``, ``path``, ``user-agent``, ``status``, ``kind``, ``cve``, ``port``, ``date``, ``hour``, ``sensor``;
 - ``AND`` / ``OR`` / ``NOT`` (also ``and`` / ``or`` / ``!``) with parentheses, and quoted phrases;
+- **refinement**: expand an event and use *Only* or *Exclude* next to a value to add it to the query;
 - sortable columns, pages of 50 to 500 events;
 - **JSON export** of every matching event (up to 200,000).
 

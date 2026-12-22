@@ -69,7 +69,7 @@ easy to audit and tune:
    prompts/system.md  ──indexes──▶  skills/*.md  ──point to──▶  tool calls
 
 - **System prompt** (``prompts/system.md``) — carries the full Melissae framework
-  context (architecture, data model, scoring and verdicts, the catalog of the 18
+  context (architecture, data model, scoring and verdicts, the catalog of the 23
   detection rules, campaigns), the security rules, the tone and output rules, and a
   compact **skill index**. Answers only use the Markdown the PDF export renders:
   ``##`` and ``###`` headings, flat lists, tables, bold and inline code.
@@ -124,6 +124,13 @@ procedure on demand. The eleven tools are ``get_global_stats``, ``list_threats``
 ``get_threat``, ``get_killchain``, ``get_recent_alerts``, ``search_logs``,
 ``get_sensors``, ``get_log_overview``, ``list_campaigns``, ``get_campaign`` and
 ``get_skill``.
+
+For a campaign, Inspektor sees what the campaign page shows: status, link
+confidence, attribution, detections and MITRE ATT&CK techniques, members per
+stage, shell pace, merges, splits and recent members. It presents a grouping with
+loose links as tentative, and reports ``Agentic tradecraft`` and the shell pace as
+hints, never as proof. When it looks up a campaign that was merged, it follows the
+move to the campaign that absorbed it.
 
 .. _enabling-inspektor:
 

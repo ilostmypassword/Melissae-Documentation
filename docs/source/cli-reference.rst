@@ -47,13 +47,13 @@ Manager CLI
      - Stop services, ``git pull --ff-only``, rebuild containers without cache, then prompt to restart
    * - **Sensors**
      - ``enroll <name> <host>``
-     - Generate a one-time enrollment token for a new sensor and print the ``install`` line to run on it (URL, token and manager pin)
+     - Generate a one-time enrollment token for a new sensor and print the ``install`` line to run on it (URL, token and manager pin). For a sensor that is already enrolled, it asks for a confirmation, then revokes the old certificate
    * -
      - ``sensors``
      - List registered sensors with their health status
    * -
      - ``sensor-exec <name> <action> [mod]``
-     - Remote control of a sensor over mTLS. ``<action>`` is one of ``start``, ``stop``, ``restart``, ``status``. ``[mod]`` is a module name (``ssh``, ``ftp``, ``http``, ``modbus``, ``mqtt``, ``telnet``, ``cve-2026-24061``, ``cve-2021-41773``) or ``all`` (default)
+     - Remote control of a sensor over mTLS. ``<action>`` is one of ``start``, ``stop``, ``restart``, ``status``. ``[mod]`` is a module name (``ssh``, ``ftp``, ``http``, ``modbus``, ``mqtt``, ``telnet``, ``cve-2026-24061``, ``cve-2021-41773``) or ``all`` (default). The command waits up to 100 seconds for the answer and only acts on honeypot containers
    * -
      - ``revoke <name>``
      - Revoke the sensor certificate (CRL) and unregister the sensor
@@ -66,6 +66,9 @@ Manager CLI
    * -
      - ``certs renew <name>``
      - Renew a sensor certificate
+   * -
+     - ``certs renew manager``
+     - Renew the manager certificate with the same names, and reload Nginx. Enrolled sensors keep working. The key changes, so the ``install`` lines printed before no longer match: run ``enroll`` again for the pending sensors
    * - **Modules**
      - ``modules``
      - List available honeypot module types
@@ -119,7 +122,7 @@ Sensor CLI
      - Show all containers + daemon status
    * -
      - ``start [module|all]``
-     - Apply the egress firewall, start the honeypots and the sensor daemon
+     - Apply the egress firewall, start the honeypots and the sensor daemon. Ends with an error when a service fails to start
    * -
      - ``stop [module|all]``
      - Stop modules

@@ -63,7 +63,7 @@ Each rule is a YAML file under ``rules/`` (one file per rule, named ``MLSxxx.yml
    * - ``enabled``
      - Boolean; disabled rules are loaded but never evaluated.
    * - ``schedule``
-     - Cron expression controlling how often the rule is re-evaluated by ``rule_engine.py``.
+     - Cron expression controlling how often the rule is re-evaluated by ``rule_engine.py``. Sunday is ``0`` or ``7``.
    * - ``lookback``
      - Time window scanned at each run (``s`` / ``m`` / ``h`` / ``d`` suffixes).
    * - ``mql``
@@ -71,7 +71,7 @@ Each rule is a YAML file under ``rules/`` (one file per rule, named ``MLSxxx.yml
    * - ``group_by``
      - Aggregation key (typically ``ip``).
    * - ``threshold``
-     - Minimum number of matching events in the window required to emit an alert.
+     - Minimum number of matching events required to emit an alert. They must all fall within one ``lookback`` window.
    * - ``score``
      - Points contributed to the per-IP verdict when the rule fires.
    * - ``tags`` / ``mitre``
@@ -80,7 +80,7 @@ Each rule is a YAML file under ``rules/`` (one file per rule, named ``MLSxxx.yml
 Built-in Rules
 --------------
 
-Eighteen rules ship with v2.10:
+Twenty-three rules ship with v2.11:
 
 .. list-table::
    :header-rows: 1
@@ -147,10 +147,10 @@ Eighteen rules ship with v2.10:
      - 60
      - Deprecated protocol, IoT-botnet signal
    * - MLS012
-     - Nmap scan (``protocol:http AND nmap``)
+     - Nmap scan (``user:nmap OR path:nmap OR user-agent:nmap``)
      - low
      - 5
-     - User-agent based recon detection
+     - Nmap named in a username, an HTTP path or a user agent, on any protocol
    * - MLS013
      - Telnet brute-force
      - high
@@ -181,6 +181,33 @@ Eighteen rules ship with v2.10:
      - critical
      - 85
      - Remote code execution on the decoy
+   * - MLS019
+     - ARTEX artifact (``artex-probe`` files, ``ArtexProbe`` accounts, ``artx5v`` folder, or ``artex`` in a command, an HTTP path, a user agent or a username)
+     - critical
+     - 85
+     - Names left by the ARTEX offensive framework on its targets
+   * - MLS020
+     - Out-of-band callback or exfiltration endpoint (``webhook.site``, interactsh and ``oast`` hosts, Burp Collaborator, DNS loggers, request bins)
+     - high
+     - 50
+     - Blind injection tests and data sent out, in a command or a web request
+   * - MLS021
+     - Offensive framework tooling dropped (AdaptixC2, vshell, Sliver, Linux beacons, fscan, GodPotato, Chisel, Ligolo, frp, Stowaway)
+     - critical
+     - 85
+     - A foothold or a pivot is being set up from the shell
+   * - MLS022
+     - LLM API reached from a honeypot shell (DeepSeek, Zhipu, xAI, Anthropic, OpenAI, Gemini, OpenRouter, ``xcai.pro``)
+     - high
+     - 50
+     - Stolen key being checked, or AI agent running from the compromised host
+   * - MLS023
+     - SQL injection towards command execution (``general_log``, ``OUTFILE``, ``DUMPFILE``, ``xp_cmdshell``, ``sys_exec``, ``sys_eval``, ``WAITFOR``)
+     - high
+     - 45
+     - Web request only, matched on the path
+
+MLS019 to MLS023 carry the ``agentic-framework`` tag: they cover the techniques documented for offensive frameworks driven by AI agents. Only MLS019 points to a named framework, ARTEX. The campaigns use these tags for their :ref:`attribution <campaign-attribution>`.
 
 Rules that match on the ``action`` text of authentication events exclude ``kind:command``: otherwise a command such as ``echo Login successful`` typed in a honeypot shell would look like a login.
 
@@ -191,7 +218,11 @@ How Scoring Works
 
 1. ``rule_engine.py`` loads every YAML file in ``rules/`` (configurable via ``MELISSAE_RULES_DIR``).
 2. For each enabled rule whose ``schedule`` is due, it pulls the logs of the last ``lookback`` window, runs the ``mql`` query against them and groups the matches by ``group_by``.
-3. Every group with at least ``threshold`` matches produces an **alert** in MongoDB (``alerts`` collection) carrying ``rule_id``, ``severity``, ``score``, ``ip``, time range and matching log references.
+
+   - **Missed runs are caught up**: after an interruption, the engine evaluates everything received since the last run of the rule, up to 24 hours back.
+   - **Late events count**: events pushed late by a sensor (after a network outage, for example) are evaluated when they arrive.
+   - A run evaluates at most 50,000 events, the newest first.
+3. Every group with at least ``threshold`` matches within one ``lookback`` window produces an **alert** in MongoDB (``alerts`` collection) carrying ``rule_id``, ``severity``, ``score``, ``ip``, time range and matching log references. Evaluating the same events again never creates a duplicate and keeps the triage status of the alert.
 4. ``threatIntel.py`` aggregates alerts (rolling 90-day window) per IP into the ``threats`` collection. Each matching rule contributes
 
    .. math::
@@ -226,25 +257,48 @@ Attackers rarely work alone: a botnet spreads the same dropper from hundreds of 
    * - Strength
      - Traits
    * - Strong
-     - Same payload host, same payload URL, identical shell command sequence (at least four distinct commands in a session).
+     - Same payload host, same payload URL, same exfiltration URL, same uploaded FTP file (name and size), identical shell command sequence (at least four distinct commands in a session).
    * - Supporting
-     - Same normalized shell command, user agent, credential dictionary (the set of usernames tried), set of HTTP paths, FTP upload, MQTT topic, or IP referenced in commands.
+     - Same normalized shell command, user agent, credential dictionary (the set of usernames tried), set of HTTP paths, FTP upload (name only), MQTT topic, exfiltration endpoint, LLM API contacted, or IP referenced in commands.
    * - Weak
-     - Same single username, single HTTP path, or request rhythm.
+     - Same single username, single HTTP path, network block (``/24`` in IPv4, ``/48`` in IPv6), or request rhythm.
 
 **Links.** Two IPs that share a strong trait are linked. Otherwise, the supporting and weak traits they share add up, weighted by how rare they are: they are linked when the total reaches a threshold and at least one of the traits is not weak. Linked IPs form a campaign of at least two members.
 
-**Noise control.** A trait shared by a large part of the observed IPs (a common user agent, ``root`` as a username, ``/`` as a path) does not link anyone. Private and reserved addresses, the sensors' own hosts and an attacker's own IP are ignored as indicators.
+**Fragile links.** When two groups are held together only by one pair of IPs that share a few supporting traits, the link is cut, so that unrelated groups are not chained into one campaign.
 
-**Stable ids.** A campaign keeps its ``#id`` from one run to the next as long as it keeps members of the previous run; when a campaign splits, the part with the most former members keeps the id. An id is never reused.
+**Link confidence.** Each campaign says how solid its links are. A member is solidly linked when it shares strong evidence, several links or one high-weight link:
 
-**Names.** Each campaign is named after what its members have in common, as a *kind* and a *focus*: ``Shell dropper · 198.51.100.23`` (a payload host, with shell commands), ``Downloader · cdn.example.net``, ``Shell script · wget, chmod, busybox``, ``FTP upload · bot.sh``, ``MQTT · #``, ``Shell commands · curl``, ``HTTP tool · go-http-client/1.1``, ``Credential spraying · admin, oracle, pi +4``, ``HTTP probing · /.env, /wp-login.php`` or, when nothing else stands out, ``Linked activity · SSH, TELNET``. The strongest shared trait wins. Long values are shortened and ``+N`` counts the items left out. A user agent is reduced to the scanner it names (``masscan``, ``zgrab``, or ``odin-survey`` for ``Mozilla/5.0 (compatible; Odin-Survey/3.1)``), and a browser user agent to ``Browser UA (Windows)``. The API returns the parts as ``title: {kind, focus}`` next to the full ``name``.
+- **Tight links** (high): at least 80% of the members are solidly linked.
+- **Mixed links** (medium): at least half of them.
+- **Loose links** (low): most members hang on a single supporting link. Treat the grouping as tentative; it gives no score boost.
 
-**Stage.** Each campaign gets the furthest kill-chain stage its members reached: reconnaissance, access (successful login), execution (shell commands) or payload delivery (download).
+**Noise control.** A trait shared by a large part of the observed IPs (a common user agent, ``root`` as a username, ``/`` as a path) does not link anyone. Public services that anyone can use (GitHub, Pastebin, ``webhook.site``, tunnels, LLM APIs) are not strong links on their own. Private and reserved addresses, the sensors' own hosts and an attacker's own IP are ignored as indicators.
 
-**Score boost.** When another member of an IP's campaign has a base score of 70 or more (malicious), the IP gets a boost of 20 points, capped at 100. The profile shows it as a separate line under *Why this verdict*, and ``threats`` keeps the ``base-score`` next to the final score.
+**Stable ids.** A campaign keeps its ``#id`` from one run to the next as long as it keeps members of the previous run; when a campaign splits, the part with the most former members keeps the id. An id is never reused. When a campaign is merged into another one, its old ``#id`` leads to the campaign that absorbed it.
 
-Settings, read from the environment or from ``manager/.env``:
+**Evolution.** Each campaign keeps the history of its size, the members that joined in the last 24 hours, and its lineage: the campaigns it absorbed, took members from or lost members to.
+
+**Names.** Each campaign is named after what its members have in common, as a *kind* and a *focus*: ``Shell dropper · 198.51.100.23`` (a payload host, with shell commands), ``Downloader · cdn.example.net``, ``Shell script · wget, chmod, busybox``, ``Exfiltration · webhook.site``, ``FTP upload · bot.sh``, ``MQTT · #``, ``Shell commands · curl``, ``HTTP tool · go-http-client/1.1``, ``Credential spraying · admin, oracle, pi +4``, ``HTTP probing · /.env, /wp-login.php`` or, when nothing else stands out, ``Linked activity · SSH, TELNET``. The strongest shared trait wins. Long values are shortened and ``+N`` counts the items left out. A user agent is reduced to the scanner it names (``masscan``, ``zgrab``, or ``odin-survey`` for ``Mozilla/5.0 (compatible; Odin-Survey/3.1)``), and a browser user agent to ``Browser UA (Windows)``. The API returns the parts as ``title: {kind, focus}`` next to the full ``name``.
+
+**Stage.** Each campaign gets the furthest kill-chain stage its members reached: reconnaissance, access (successful login), execution (shell commands) or payload delivery (a download, or a file uploaded over FTP). The number of members that reached each stage is kept too.
+
+**Status.** A campaign is *new* during the 24 hours after it was first linked, then *active* when a member was seen in the last 24 hours, *quiet* when none was, and *dormant* after more than 7 days without activity.
+
+**Detections.** Each campaign lists the detection rules its members triggered and the matching MITRE ATT&CK techniques, with the number of members for each.
+
+.. _campaign-attribution:
+
+**Attribution.** The rules triggered by the members can label the campaign:
+
+- ``ARTEX``: at least one member triggered MLS019, which matches names left by the ARTEX framework. The campaign is then named ``ARTEX operation · …``.
+- ``Agentic tradecraft``: members only triggered MLS020 to MLS023. These techniques are documented for frameworks driven by AI agents, but other attackers use them too: this is not proof of a framework.
+
+**Shell pace.** The time between shell commands is summed up as *scripted* (less than a second apart), *machine-paced* (steady gaps of a few seconds, as a program that waits for each output) or *irregular*. It is computed from at least five gaps, and it is a hint, not proof.
+
+**Score boost.** When another member of an IP's campaign has a base score of 70 or more (malicious), the IP gets a boost of 20 points, capped at 100. Campaigns with loose links give no boost. The profile shows it as a separate line under *Why this verdict*, and ``threats`` keeps the ``base-score`` next to the final score.
+
+Settings, read from the environment or from ``manager/.env`` (a value out of range is ignored and the default is used):
 
 .. list-table::
    :header-rows: 1
@@ -274,9 +328,10 @@ MQL is the small DSL used both by the dashboard search bar and by the ``mql`` fi
 
 - Field-scoped terms: ``protocol:ssh``, ``action:"Login failed"``, ``ip:203.0.113.7``, ``port:22``, ``user:root``, ``user-agent:nmap``, ``path:/admin``, ``status:200``, ``kind:command``, ``cve:CVE-2026-24061``, ``hour:14``, ``date:2026-12-18``, ``sensor:my-sensor``.
 - Values match as **case-insensitive substrings**: ``action:fail`` matches ``Login failed``, ``cve:CVE`` matches every CVE event, ``status:20`` matches 200 and 204. ``hour`` matches the hour only (``hour:14`` is 14:00–14:59). A complete IP address matches exactly: ``ip:10.0.0.1`` does not match ``10.0.0.12``.
+- ``hour`` accepts one or two digits: ``hour:9`` and ``hour:09`` are the same.
 - An unknown field name is searched as free text.
-- Free-text terms: bare words match any field.
-- Boolean operators: ``AND`` / ``OR`` / ``NOT`` (also ``and`` / ``or`` / ``!``), with parentheses.
+- Free-text terms: bare words match any of the fields above, and the full timestamp.
+- Boolean operators: ``AND`` / ``OR`` / ``NOT`` (also ``and`` / ``or`` / ``!``), with parentheses, nested up to 40 levels.
 - Quoted values: ``"Login failed"`` to match phrases that contain spaces.
 
 Examples
@@ -288,7 +343,7 @@ Examples
    protocol:telnet AND kind:command AND (action:wget OR action:busybox)
    cve:CVE-2021-41773 AND status:200 AND NOT path:/cgi-bin/
    protocol:modbus AND action:write
-   protocol:http AND nmap
+   user:nmap OR path:nmap OR user-agent:nmap
    sensor:dmz-paris-01 AND NOT ip:192.0.2.10
 
 Authoring New Rules
@@ -299,7 +354,7 @@ To add a new detection:
 1. Drop a new ``MLSxxx.yml`` under ``rules/`` with a unique ``id``.
 2. Pick an appropriate ``severity``, ``score``, ``threshold`` and ``lookback``.
 3. Express the matching condition as an ``mql`` query.
-4. Check the query in the dashboard search first. The rule engine loads ``rules/`` at every run, so the new rule is evaluated within a minute, without restarting anything. Contributions are welcome: see :doc:`contributing`.
+4. Check the query in the dashboard search first. The rule engine loads ``rules/`` at every run, so the new rule is evaluated within a minute, without restarting anything. A rule with an invalid ``mql`` query or ``schedule`` is skipped, with a message in the output of ``threatIntel.py``; the other rules keep running. Contributions are welcome: see :doc:`contributing`.
 
 .. tip::
 
