@@ -38,8 +38,10 @@ reaches it exclusively through the manager API proxy under ``/api/inspektor/*``.
    * - Manager API endpoint
      - Purpose
    * - ``GET /api/inspektor/status``
-     - Return ``{enabled, ready, configured}``. ``configured`` is true when the
-       container has a Bedrock API key (``AWS_BEARER_TOKEN_BEDROCK``). The answer
+     - Return ``{enabled, ready, configured, model, model_issue}``. ``configured`` is
+       true when the container has a Bedrock API key (``AWS_BEARER_TOKEN_BEDROCK``).
+       ``model_issue`` says why Bedrock refused the last request (``retired``,
+       ``access``, ``region``, ``key``, ``setting``), or is ``null``. The answer
        is cached (10 seconds when Inspektor is up, 30 seconds otherwise); an
        expired value is returned at once with ``stale: true`` while a new check
        runs in the background. ``?refresh=1`` forces a fresh check.
@@ -118,12 +120,19 @@ Inspektor only has **read-only** access to MongoDB. Its tools mirror the same da
 the dashboard consumes: global statistics, a raw-log overview (the ground-truth
 superset of all observed sources, including those not yet scored), threat lists
 and per-IP details (including the analyst note written on the attacker's
-profile and its campaign), killchain timelines, recent alerts, log search, sensor
+profile, its network operator and its campaign), killchain timelines, recent alerts, log search, sensor
 health and campaigns — plus the ``get_skill`` loader that fetches a skill
 procedure on demand. The eleven tools are ``get_global_stats``, ``list_threats``,
 ``get_threat``, ``get_killchain``, ``get_recent_alerts``, ``search_logs``,
 ``get_sensors``, ``get_log_overview``, ``list_campaigns``, ``get_campaign`` and
 ``get_skill``.
+
+Two things are kept from it, or marked:
+
+- **Passwords**: Inspektor sees the usernames tried, never the passwords. They are
+  removed before the data is sent to the model.
+- **Trusted addresses**: the logs of your :ref:`trusted addresses <trusted-ips>` are
+  marked as yours, so Inspektor does not report your own scanner as an attacker.
 
 For a campaign, Inspektor sees what the campaign page shows: status, link
 confidence, attribution, detections and MITRE ATT&CK techniques, members per
@@ -149,9 +158,13 @@ The command walks you through the configuration:
 .. code-block:: text
 
    [?] Enable Inspektor AI analyst? [y/N] y
-   Bedrock API key: ...
+   Bedrock API key:
    AWS Region [us-east-1]:
-   Bedrock Model ID [anthropic.claude-3-5-sonnet-20240620-v1:0]:
+   Bedrock Model ID [default: Claude Sonnet 5.5]:
+
+The key stays hidden while you paste it. When Inspektor is already configured, press
+Enter to keep the current key, region or model, and type ``default`` at the model
+prompt to go back to the default model.
 
 Create the API key in the AWS console under **Amazon Bedrock › API keys**. The key
 is written to the manager ``.env`` file (``chmod 600``) as
@@ -186,9 +199,8 @@ Runtime settings live in ``manager/inspektor/config.yml``:
 
    bedrock:
      region: "us-east-1"
-     model_id: "anthropic.claude-3-5-sonnet-20240620-v1:0"
-     temperature: 0.2
-     max_tokens: 2048
+     model_id: ""
+     max_tokens: 16000
 
    inspektor:
      killchain_limit: 200
@@ -199,38 +211,84 @@ environment variables (``AWS_BEARER_TOKEN_BEDROCK``, ``AWS_REGION``,
 
 .. note::
 
-   The Bedrock model must be enabled in your AWS account and reachable from the
-   selected region. Recent Anthropic models cannot be invoked on-demand with their
-   bare model ID: use the **inference profile** ID, which carries a region prefix
-   (for example ``us.anthropic.<model>-<date>-v1:0``). Re-run the ``inspektor``
-   command to change the model; values in ``.env`` override ``config.yml``.
+   Re-run the ``inspektor`` command to change the model; values in ``.env`` override
+   ``config.yml``.
+
+.. _inspektor-model:
+
+Choosing a Model
+----------------
+
+When no model is set, Inspektor uses **Claude Sonnet 5.5**, through the **inference
+profile** of your region:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Region
+     - Model ID
+   * - ``us-*``
+     - ``us.anthropic.claude-sonnet-5-5``
+   * - ``us-gov-*``
+     - ``us-gov.anthropic.claude-sonnet-5-5``
+   * - ``ca-*``
+     - ``ca.anthropic.claude-sonnet-5-5``
+   * - ``eu-*``
+     - ``eu.anthropic.claude-sonnet-5-5``
+   * - Japan (``ap-northeast-1``, ``ap-northeast-3``)
+     - ``jp.anthropic.claude-sonnet-5-5``
+   * - Australia (``ap-southeast-2``, ``ap-southeast-4``)
+     - ``au.anthropic.claude-sonnet-5-5``
+   * - Any other region
+     - ``global.anthropic.claude-sonnet-5-5``
+
+A regional profile keeps the requests in that part of the world. The ``global`` one can
+send them to any AWS region.
+
+You can enter the ID of another model that supports tool use. The model must be
+available to your AWS account. Most recent models need an inference profile ID, with its
+region prefix, and refuse the bare model ID.
+
+- **Temperature**: recent Claude models refuse this setting, so it is not sent unless you
+  add ``temperature`` under ``bedrock`` in ``config.yml``. Only do so for a model that
+  accepts it.
+- **Retired models**: AWS stops serving old models. ``start``, ``update`` and the
+  ``inspektor`` command warn you when the configured one is in the list of retired
+  models, and the Inspektor page says so too.
 
 Troubleshooting
 ---------------
 
-When a chat turn fails, the dashboard only shows the generic message *"Inspektor
-could not process this request"*. The actual cause is in the container logs
-(look for the ``Chat turn failed:`` line):
+When Amazon Bedrock refuses the requests, the Inspektor page says why:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 45 55
+
+   * - Message on the page
+     - Fix
+   * - *AWS has retired this model*
+     - Run ``inspektor`` again and press Enter at the model prompt to use the default model
+   * - *This AWS account has no access to the model*
+     - Open the model in the Amazon Bedrock console and request access, or choose another
+       one
+   * - *This model cannot be called from the configured region*
+     - The model needs an inference profile that matches the region. Run ``inspektor``
+       again and type ``default``, or enter another ID (see :ref:`inspektor-model`)
+   * - *Amazon Bedrock rejected the API key*
+     - The key is wrong, expired or revoked. Create a new one and run ``inspektor`` again
+   * - *The model rejects the temperature setting*
+     - Remove ``temperature`` from ``manager/inspektor/config.yml``, then restart the
+       manager
+
+When the model itself declines a request, the chat asks you to rephrase it or narrow it
+down. For any other failure, the chat shows *"Inspektor could not process this request"*
+and the cause is in the container logs (look for the ``Chat turn failed:`` line):
 
 .. code-block:: bash
 
    docker logs melissae_inspektor --tail 30
-
-.. list-table::
-   :header-rows: 1
-   :widths: 40 60
-
-   * - Error in the logs
-     - Cause and fix
-   * - ``AccessDeniedException … is not available for this account``
-     - Model access has not been granted in AWS Bedrock for this account/region, or
-       the model ID does not exist. Request access or choose another model.
-   * - ``ValidationException … on-demand throughput isn't supported``
-     - The model requires an inference profile. Use the region-prefixed ID
-       (for example ``us.anthropic.…``).
-   * - An authentication error (``403``, invalid or expired token) on every request
-     - The API key is wrong, expired or revoked. Create a new key and re-run
-       ``inspektor``.
 
 Neither sensors nor logs are required for Inspektor to answer: these errors come
 from the Bedrock side (model access or model ID), not from the data.

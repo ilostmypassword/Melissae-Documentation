@@ -33,6 +33,7 @@ Roadmap
 - Security Hardening — Path traversal protection, rate limiting, input validation, SHA-256 hashing, SSRF mitigation, error message sanitization
 - v2.7 Release — Rules MLS013 (Telnet brute-force) and MLS014 (MQTT publish / wildcard subscription), four new Inspektor skills, Inspektor setup guide and Briefing card hidden until configured, aggregated Recent alerts on the dashboard home, command palette (Ctrl/⌘+K), view transitions and animated stat counters, upgrade to LangChain 0.3, additional security hardening pass
 - v2.8 Release — Agents renamed to sensors; enrollment pinned to the manager's public key; egress firewall and log integrity for the shell honeypots; new ``cve-2021-41773`` decoy (Apache path traversal + CGI command execution, from vulhub) with rules MLS016–MLS018; rule MLS015 (post-compromise Telnet command); MQL fields ``status`` and ``kind``; redesigned dashboard (keyboard-driven alert triage, attacker profiles with shell session replay, extracted IOCs and analyst notes, sensor and period scope); API rate limiting
+- v2.12 Release — Username and password capture on SSH, Telnet and FTP, with insights, search and campaign links; notifications to Discord, Slack or JSON; trusted addresses; read-only API with tokens and incremental synchronization; STIX exports with stable identifiers and dates; network operator (AS) of each attacker; current Claude model for Inspektor, with clear messages when Bedrock refuses a request; sensors that keep their logs when their certificate is refused; automated tests and continuous integration; new logo
 - v2.11 Release — Five rules for offensive frameworks driven by AI agents (MLS019–MLS023: ARTEX artifacts, out-of-band endpoints, framework tooling, LLM APIs, SQL injection towards command execution); campaigns with a link confidence, a status, the detections and MITRE techniques of their members, an attribution, a shell pace and a history of merges and splits; rule engine that catches up missed runs and late events; undo for alert triage, filters kept in the URL, search refinement, keyboard access and mobile layouts; ``certs renew manager``; memory and process limits on every decoy; self-hosted dashboard fonts; more reliable log parsing
 - v2.10 Release — Per-sensor persona against fingerprinting (decoy accounts, hostname, web page, FTP passive ports and logs location drawn on each sensor, ``persona`` command, stock nginx and vsftpd behaviour, no shipped accounts, neutral log paths); MLS001 limited to actual CVE-2026-24061 exploitation, with a one-time cleanup of past alerts; MLS017 raised to critical; readable campaign names; Inspektor page that opens at once when Inspektor is off, with a guided setup; sensor images rebuilt by ``start`` when the code changed
 - v2.9 Release — Campaign clustering (attackers linked by shared payloads, scripts and tooling, with a score boost, a Campaigns page, STIX export, a ``campaigns`` CLI command and Inspektor tools); Inspektor on an Amazon Bedrock API key, with a professional tone and a Skills page; FTP module fixes (stable sessions, working uploads, one event per transfer); attacker profile in tabs with one shell session per protocol; UTC timestamps everywhere; MQL exact IP matching; code scanning fixes
@@ -48,7 +49,21 @@ Roadmap
 How to contribute
 -----------------
 
-Read `CONTRIBUTING.md <https://github.com/ilostmypassword/Melissae/blob/main/CONTRIBUTING.md>`_ in the repository before opening a pull request. It covers the project layout, how to add a honeypot module (container, parser, log integrity) or a detection rule, and the pull request process. Report security vulnerabilities privately, as described in ``SECURITY.md``.
+Read `CONTRIBUTING.md <https://github.com/ilostmypassword/Melissae/blob/main/CONTRIBUTING.md>`_ in the repository before opening a pull request. It covers the project layout, the tests, how to add a honeypot module (container, parser, log integrity) or a detection rule, and the pull request process. Report security vulnerabilities privately, as described in ``SECURITY.md``.
+
+Tests
+-----
+
+One command runs all the tests. It only needs Docker, and starts its own temporary database:
+
+.. code-block:: bash
+
+   ./tests/run.sh
+   ./tests/run.sh -k MLS008    # a single rule
+
+A new rule needs an event that triggers it and one that does not, in ``tests/rule_events.yml``. A new module needs a sample log in ``tests/samples/`` and the events it must give in ``tests/expected_events.yml``. Never commit real attacker data: use the documentation addresses (``192.0.2.0/24``, ``198.51.100.0/24``, ``203.0.113.0/24``).
+
+GitHub Actions runs the same tests on every pull request, checks the shell scripts and builds the manager images.
 
 Credits
 -------

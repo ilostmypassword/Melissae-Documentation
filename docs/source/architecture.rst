@@ -45,7 +45,7 @@ Communication
      - 8444
      - Remote management (``POST /command``)
 
-**Push model**: Sensors parse logs locally, buffer them in SQLite and push batches (up to 500 entries or 3 MB) to the manager every 10 seconds (configurable). If the manager is unreachable, logs accumulate in the local buffer and the sensor retries with exponential backoff. If the manager refuses a batch, the sensor splits it to isolate the invalid event, drops only that one and records it in its own log.
+**Push model**: Sensors parse logs locally, buffer them in SQLite and push batches (up to 500 entries or 3 MB) to the manager every 10 seconds (configurable). If the manager is unreachable, logs accumulate in the local buffer and the sensor retries with exponential backoff. If the manager refuses a batch, the sensor splits it to isolate the invalid event, drops only that one and records it in its own log. If the manager refuses the **certificate** of the sensor (expired or revoked), nothing is dropped: the logs wait in the buffer until the certificate is replaced (see :ref:`certificate-refused`).
 
 **Pull model**: The manager polls each sensor's health endpoint every minute and collects container states, buffer occupancy, uptime and the state of the egress firewall. Up to 16 sensors are polled in parallel, so an unreachable sensor does not delay the others. A sensor's report is limited to 256 KB and every field is checked before it is stored.
 
@@ -72,9 +72,11 @@ Workflow
 4. The manager API checks the mTLS identity, validates the events and upserts them into MongoDB (``logs``).
 5. ``threatIntel.py`` runs ``rule_engine.py``, which evaluates the YAML rules in ``rules/`` against recent events, writes alerts to MongoDB (``alerts``) and aggregates them into per-IP verdicts (``threats``).
 6. Every 10 minutes, ``threatIntel.py`` also starts ``campaigns.py`` in the background, which links attackers into campaigns (``campaigns``); the next verdicts include the campaign boost (see :ref:`campaigns`).
-7. The dashboard reads the data through the API (``/api/logs/*``, ``/api/alerts/*``, ``/api/threats``, ``/api/attackers/<ip>``, ``/api/campaigns``, ``/api/sensors``, ``/api/rules``, ``/api/skills``…).
-8. ``health_poller.py`` polls the sensors over mTLS and updates their status in MongoDB.
-9. The manager CLI can send remote commands (``start``, ``stop``, ``restart``, ``status``) to a sensor over mTLS with ``sensor-exec``.
+7. ``threatIntel.py`` also starts ``webhook.py``, which sends the new alerts to Discord, Slack or a JSON endpoint when a webhook is set (see :doc:`notifications`).
+8. The dashboard reads the data through the API (``/api/logs/*``, ``/api/alerts/*``, ``/api/threats``, ``/api/attackers/<ip>``, ``/api/campaigns``, ``/api/sensors``, ``/api/rules``, ``/api/skills``…).
+9. Other tools read the attackers and campaigns through ``/api/v1/``, with a read-only token (see :doc:`api`).
+10. ``health_poller.py`` polls the sensors over mTLS and updates their status in MongoDB.
+11. The manager CLI can send remote commands (``start``, ``stop``, ``restart``, ``status``) to a sensor over mTLS with ``sensor-exec``.
 
 Enrollment Sequence
 -------------------
@@ -94,14 +96,36 @@ Log Push Sequence
 
    **Firewall requirements:**
 
-   - Manager: open **TCP 443** (dashboard) to your browser and **TCP 8443** (enrollment + ingestion) to the sensors.
+   - Manager: open **TCP 443** (dashboard and integration API) to your browser and your tools, and **TCP 8443** (enrollment + ingestion) to the sensors.
    - Sensors: open **TCP 8444** (health and commands) to the manager only. When the sensor sits behind a cloud firewall (AWS security group, Lightsail…), allow the manager's **public** IP, not its private one. Open the ports of the enabled honeypots (21, 22, 23, 80, 502, 1883, 8080) to the internet, plus the FTP passive range shown by ``persona`` when ``ftp`` is enabled.
    - MongoDB (``:27017``) and the Flask API (``:5000``) are bound to ``127.0.0.1`` and never exposed.
 
 Rate Limits
 -----------
 
-Nginx limits the dashboard API to 300 requests per minute per client (burst 60) and the Inspektor routes to 30 per minute (burst 15). The dashboard's own files have a separate limit of 300 requests per minute (burst 60). Over the limit it answers ``429 Too Many Requests``. The dashboard retries on its own and pauses polling in hidden tabs; scripts that poll the API should also back off on ``429``.
+Nginx limits the number of requests per client address. Over the limit it answers ``429 Too Many Requests``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 25 25
+
+   * - Routes
+     - Requests per minute
+     - Burst
+   * - Dashboard API (``/api/``)
+     - 300
+     - 60
+   * - Integration API (``/api/v1/``)
+     - 300
+     - 60
+   * - Inspektor (``/api/inspektor/``)
+     - 30
+     - 15
+   * - Dashboard files
+     - 300
+     - 60
+
+Each line has its own counter, so a tool that reads ``/api/v1/`` too often does not slow down the dashboard. The dashboard retries on its own and pauses polling in hidden tabs; your tools should also wait on ``429``.
 
 The dashboard loads nothing from other sites: its fonts are served by the manager, and its Content Security Policy only allows its own origin. The external lookups of the attacker profile open only when you click them.
 
@@ -121,7 +145,7 @@ On the **manager** (added by ``install``):
      - Purpose
    * - Every minute
      - ``scripts/threatIntel.py``
-     - Runs the rule engine, recalculates the verdicts and adds passive entries for IPs seen in the logs but never alerted, and geolocates new public IPs (at most 500 per run, highest scores first; an IP that could not be located is tried again after 24 hours). Every 10 minutes it also starts the campaign clustering (``scripts/campaigns.py``) in the background
+     - Runs the rule engine, recalculates the verdicts and adds passive entries for IPs seen in the logs but never alerted, and looks up the location and network operator (AS) of new public IPs (at most 500 per run, highest scores first; an IP that could not be located is tried again after 24 hours). Every 10 minutes, and after a change of the trusted list, it also starts the campaign clustering (``scripts/campaigns.py``) in the background. When a webhook is set, it starts ``scripts/webhook.py`` after the rules, in a separate process, so a slow endpoint does not delay the detection
    * - Every minute
      - ``scripts/health_poller.py``
      - Polls the sensors' health endpoints
@@ -145,4 +169,4 @@ Two settings control how long data stays, read from the environment or from ``ma
      - ``0``
      - Hides benign attackers idle for more than this number of hours (0–87600, ``0`` keeps them all). Their logs are untouched, and they come back when they are seen again.
 
-The campaign settings are listed in :ref:`campaigns`.
+The campaign settings are listed in :ref:`campaigns`, and those of the webhook in :doc:`notifications`.

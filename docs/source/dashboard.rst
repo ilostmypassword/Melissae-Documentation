@@ -9,7 +9,7 @@ Common Controls
 - **Scope**: a sensor selector and a period selector (24h, 7 days, 30 days, all time) sit at the top of each page. The scope is kept in the URL, so a link opens the same view.
 - **Command palette**: press ``Ctrl+K`` (``⌘+K`` on macOS) anywhere. It offers *Go to* entries for every page, *Quick search* shortcuts (SSH activity, HTTP activity, successful logins, CVE exploits) and a free-text *Search logs for…* entry. ``↑`` / ``↓`` to move, ``↵`` to open, ``Esc`` to close.
 - **Health banner**: a banner appears when a sensor is unreachable or degraded. It can be dismissed until the situation changes.
-- **Attacker links**: every IP in the dashboard opens the attacker's profile, and every ``#id`` badge opens the campaign.
+- **Attacker links**: every IP in the dashboard opens the attacker's profile, and every ``#id`` badge opens the campaign. A *Trusted* tag marks the addresses of your :ref:`trusted list <trusted-ips>`.
 - **Times**: every date and time is shown in UTC.
 - **Polling**: pages refresh on their own and pause while the browser tab is hidden. When a refresh fails, the page keeps the last data received, says so and offers to retry.
 - **Links that keep the view**: the filters and sorting of the alerts, attackers, campaigns and search lists are kept in the URL, so a link or a page reload opens the same list.
@@ -122,7 +122,7 @@ Attackers
 
 The **Attackers** page has three tabs.
 
-**List**: every attacker in scope with its verdict and score, campaign, origin, protocols, top detections, alert count and last activity. Filter by verdict (with the count of each), by campaign or by attackers with an analyst note, sort, and export the listed attackers as a **STIX 2.1** bundle. The page loads the 2,000 highest scores of the scope and says so when there are more.
+**List**: every attacker in scope with its verdict and score, campaign, origin, protocols, top detections, alert count and last activity. Filter by verdict (with the count of each), by campaign or by attackers with an analyst note, or type an IP, a country, an ISP, a rule, a tag, or the number or name of a network (``AS64502``). Sort, and export the listed attackers as a **STIX 2.1** bundle (see :ref:`stix-export`). The page loads the 2,000 highest scores of the scope and says so when there are more.
 
 .. image:: attack-map.png
    :alt: GeoIP attack map
@@ -132,7 +132,7 @@ The **Attackers** page has three tabs.
 
 **Map**: a world map of attack origins with the top countries. Drag to pan, ``Ctrl`` (``⌘`` on macOS) + scroll or the buttons to zoom, and click a marker to open its attackers. Private sources (internal networks) are listed in a separate table, as they cannot be geolocated.
 
-Public IPs are geolocated with the `ip-api.com <https://ip-api.com/>`_ batch API (free tier, no API key). Results are cached in MongoDB, and coordinates and fields are validated before storage.
+Public IPs are geolocated with the `ip-api.com <https://ip-api.com/>`_ batch API (free tier, no API key). Results are cached in MongoDB, and coordinates and fields are validated before storage. The answer also gives the **network operator** (AS number and name) of each attacker.
 
 .. image:: insights.png
    :alt: Attacker insights
@@ -140,7 +140,7 @@ Public IPs are geolocated with the `ip-api.com <https://ip-api.com/>`_ batch API
 
 |
 
-**Insights**: what attackers try: successful logins and Modbus writes, most active attackers, countries, usernames tried (SSH, FTP, Telnet), HTTP paths, methods and user agents. Every entry opens the matching search.
+**Insights**: what attackers try: successful logins and Modbus writes, most active addresses, countries, usernames, passwords and username and password pairs tried (SSH, FTP, Telnet), HTTP paths, methods and user agents. Every entry opens the matching search.
 
 Attacker Profile
 ----------------
@@ -151,7 +151,9 @@ Attacker Profile
 
 |
 
-``/attackers/<ip>`` gathers everything known about one source, in four tabs: **Overview**, **Shell sessions**, **Events** and **Indicators**. The header shows the verdict, origin, first and last activity and, when the IP belongs to one, its campaign.
+``/attackers/<ip>`` gathers everything known about one source, in four tabs: **Overview**, **Shell sessions**, **Events** and **Indicators**. The header shows the verdict, origin, network operator, first and last activity and, when the IP belongs to one, its campaign. Click the network to list its other attackers.
+
+The page of a :ref:`trusted address <trusted-ips>` shows the entry of the list that covers it and how to remove it, instead of the verdict and the alerts.
 
 - **Why this verdict**: the rules that matched, with their contribution to the score, and the campaign boost when it applies.
 - **Activity timeline** and **latest events**.
@@ -167,7 +169,7 @@ Attacker Profile
 
 - **Shell sessions**: the commands typed in the SSH, Telnet and CVE honeypots, one session per protocol with each visit dated, tagged (recon, download, persistence, evasion…) and replayable in accelerated time, keeping the rhythm of the session.
 - **Indicators extracted**: URLs, domains and IPs found in the commands, defanged when copied.
-- **Credentials tried** and **other activity** (HTTP, FTP, Modbus, MQTT).
+- **Credentials tried**: usernames, passwords and pairs, with the pairs that a decoy accepted, then the **other activity** (HTTP, FTP, Modbus, MQTT). Click a value to search for it. See :ref:`password-capture`.
 
 Every panel has a fixed height and scrolls, so long histories stay readable.
 
@@ -200,9 +202,33 @@ Tags mark what stands out: the attribution (``ARTEX`` or ``Agentic tradecraft``)
 - **Evolution**: size over time, members that joined in the last 24 hours, and merges and splits with links to the other campaigns.
 - **Activity** per day and protocol, **typical commands** with a real example of each, **usernames tried** and the **HTTP fingerprint** (user agents and paths).
 - **Member IPs**, each one linked to its profile, with the date it joined, and the **network indicators** found in the members' commands, defanged when copied.
-- Actions: ask Inspektor about the campaign, open all its logs in the search, copy the member IPs, or export the campaign as a **STIX 2.1** bundle (campaign, indicators, MITRE ATT&CK techniques, the framework when one is identified, and relationships).
+- Actions: ask Inspektor about the campaign, open all its logs in the search, copy the member IPs, or export the campaign as a **STIX 2.1** bundle (see :ref:`stix-export`).
 
 The link of a campaign that was merged opens the campaign that absorbed it.
+
+.. _stix-export:
+
+STIX Export
+-----------
+
+The attackers list, the attacker profile and the campaign page export **STIX 2.1** bundles, for a threat intelligence platform such as OpenCTI or MISP:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Export
+     - Content
+   * - Attackers
+     - One indicator per IP with its verdict and score, and the MITRE ATT&CK techniques it indicates
+   * - Campaign
+     - The campaign, one indicator per member IP and per payload URL, domain or referenced IP, the MITRE ATT&CK techniques, the framework when one is identified, and the relationships between them
+
+- **Stable identifiers**: the same attacker or campaign always has the same ID, in every export. Importing a new bundle updates the existing objects instead of creating duplicates.
+- **Dates**: ``created`` never changes and ``modified`` moves only when the object changes. An indicator is valid from the first activity of the attacker (``valid_from``) until 30 days after the last one (``valid_until``), because addresses change hands.
+- Passwords and :ref:`trusted addresses <trusted-ips>` are never exported.
+
+To keep another tool up to date automatically, use the :doc:`integration API <api>`.
 
 Search
 ------
@@ -215,7 +241,7 @@ Search
 
 The search runs on the server, in the **Melissae Query Language** (the same language as the detection rules, see :ref:`mql`):
 
-- field filters: ``protocol``, ``ip``, ``action``, ``user``, ``path``, ``user-agent``, ``status``, ``kind``, ``cve``, ``port``, ``date``, ``hour``, ``sensor``;
+- field filters: ``protocol``, ``ip``, ``action``, ``user``, ``password``, ``path``, ``user-agent``, ``status``, ``kind``, ``cve``, ``port``, ``date``, ``hour``, ``sensor``;
 - ``AND`` / ``OR`` / ``NOT`` (also ``and`` / ``or`` / ``!``) with parentheses, and quoted phrases;
 - **refinement**: expand an event and use *Only* or *Exclude* next to a value to add it to the query;
 - sortable columns, pages of 50 to 500 events;
@@ -229,6 +255,7 @@ Examples:
    cve:CVE-2021-41773 AND status:200
    protocol:telnet AND action:successful AND NOT kind:command
    protocol:modbus AND action:write
+   user:root AND password:raspberry
    sensor:dmz-paris-01 AND NOT ip:192.0.2.10
 
 Inspektor
@@ -240,7 +267,7 @@ Inspektor
 
 |
 
-The ``/inspektor`` page is the chat with the AI threat analyst. When Inspektor is not usable, it shows a setup guide instead: it says what is missing (container, Bedrock API key, or Inspektor still starting), gives the command to copy, checks again on its own and opens the chat as soon as Inspektor is ready (see :ref:`using-inspektor`).
+The ``/inspektor`` page is the chat with the AI threat analyst. When Inspektor is not usable, it shows a setup guide instead: it says what is missing (container, Bedrock API key, or Inspektor still starting), gives the command to copy, checks again on its own and opens the chat as soon as Inspektor is ready (see :ref:`using-inspektor`). When Amazon Bedrock refuses the requests, a message above the chat says why (retired model, no access, wrong region, rejected key) and how to fix it.
 
 - **Chat**: ask about attackers, alerts, kill chains or the state of the hive and get answers grounded in the data. The conversation is kept in the browser.
 - **Thinking trace**: each reply has a collapsible panel listing every reasoning step, the tool called, its input and the output Inspektor saw.

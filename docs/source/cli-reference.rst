@@ -7,6 +7,13 @@ Both CLIs use an interactive console. Enter the directory and run the script.
 
    Run ``status`` first to verify which containers are up before issuing ``start`` or ``stop`` commands.
 
+The **manager** commands also work without opening the console, for scripts and quick checks. The exit code is ``0`` when the command succeeds:
+
+.. code-block:: bash
+
+   ./melissae-manager.sh sensors
+   ./melissae-manager.sh trusted add 192.0.2.10 Weekly vulnerability scan
+
 Manager CLI
 -----------
 
@@ -56,7 +63,7 @@ Manager CLI
      - Remote control of a sensor over mTLS. ``<action>`` is one of ``start``, ``stop``, ``restart``, ``status``. ``[mod]`` is a module name (``ssh``, ``ftp``, ``http``, ``modbus``, ``mqtt``, ``telnet``, ``cve-2026-24061``, ``cve-2021-41773``) or ``all`` (default). The command waits up to 100 seconds for the answer and only acts on honeypot containers
    * -
      - ``revoke <name>``
-     - Revoke the sensor certificate (CRL) and unregister the sensor
+     - Revoke the sensor certificate (CRL) and unregister the sensor, after a confirmation (type ``yes``)
    * -
      - ``sensor-logs <name> [n]``
      - Show the latest events from a specific sensor
@@ -65,7 +72,7 @@ Manager CLI
      - List all issued certificates with expiry
    * -
      - ``certs renew <name>``
-     - Renew a sensor certificate
+     - Renew a sensor certificate and print the ``install`` line to run on that sensor
    * -
      - ``certs renew manager``
      - Renew the manager certificate with the same names, and reload Nginx. Enrolled sensors keep working. The key changes, so the ``install`` lines printed before no longer match: run ``enroll`` again for the pending sensors
@@ -74,7 +81,7 @@ Manager CLI
      - List available honeypot module types
    * - **Monitoring**
      - ``stats``
-     - Show attack statistics
+     - Show attack statistics: events, protocols and most active IPs, with a mark on the trusted ones
    * -
      - ``threats``
      - Show top threat IPs with scores
@@ -84,9 +91,39 @@ Manager CLI
    * -
      - ``campaigns [rebuild]``
      - List the latest attacker campaigns with their size, stage and last activity, and when the clustering last ran. ``rebuild`` runs the clustering now instead of waiting for the next run (see :ref:`campaigns`)
+   * - **Trusted IPs**
+     - ``trusted``
+     - List the addresses that never raise alerts. See :ref:`trusted-ips`
+   * -
+     - ``trusted add <ip|range> [comment]``
+     - Trust an address or a range (CIDR). Asks for a confirmation when the address already has alerts, a score or a campaign: they are deleted, its logs are kept
+   * -
+     - ``trusted remove <ip|range>``
+     - Stop trusting it. Only its new activity counts
+   * - **API Tokens**
+     - ``tokens``
+     - List the read-only tokens with their last use and expiry. See :doc:`api`
+   * -
+     - ``tokens create <name> [expiry]``
+     - Create a token and show it once. Expiry: ``90d`` or ``2030-12-31``, none by default
+   * -
+     - ``tokens revoke <name>``
+     - Revoke a token immediately, after a confirmation
+   * - **Notifications**
+     - ``webhook``
+     - Show where the alerts are sent, the last message and the last error. See :doc:`notifications`
+   * -
+     - ``webhook set``
+     - Set the webhook (Discord, Slack or JSON) and send a test message
+   * -
+     - ``webhook test``
+     - Send a test message
+   * -
+     - ``webhook off``
+     - Stop sending notifications
    * - **Inspektor AI Analyst**
      - ``inspektor``
-     - Enable, reconfigure or disable the optional Inspektor AI analyst (Amazon Bedrock API key). See :doc:`inspektor`.
+     - Enable, reconfigure or disable the optional Inspektor AI analyst (Amazon Bedrock API key, region and model). See :doc:`inspektor`
    * - **Management**
      - ``install``
      - Install manager and initialize PKI
@@ -134,7 +171,7 @@ Sensor CLI
      - Rebuild the honeypot images without cache. ``start`` also rebuilds them when the code changed since the last build
    * -
      - ``update``
-     - Stop modules and daemon, ``git pull --ff-only``, rebuild the honeypot images without cache, then prompt to restart enabled modules. When upgrading from v2.9, pull the code first: see :ref:`upgrading-to-2-10`
+     - Stop modules and daemon, ``git pull --ff-only``, rebuild the honeypot images without cache, then prompt to restart enabled modules. The build of the SSH, Telnet and FTP images takes several minutes. When upgrading from v2.9, pull the code first: see :ref:`upgrading-to-2-10`
    * - **Modules**
      - ``list``
      - List available modules with their state
@@ -152,7 +189,7 @@ Sensor CLI
      - Show the SQLite buffer status (pending events, size)
    * -
      - ``test-connection``
-     - Test mTLS connectivity to the manager
+     - Test mTLS connectivity to the manager. Tells a network problem from a refused certificate (see :ref:`certificate-refused`)
    * -
      - ``logs <module> [n]``
      - Show the local raw logs of a module

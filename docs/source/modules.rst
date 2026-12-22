@@ -1,7 +1,7 @@
 Modules
 =======
 
-Every honeypot is a container, so contributors can add new modules easily. v2.11 ships **6 native modules** and **2 CVE decoys**. The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
+Every honeypot is a container, so contributors can add new modules easily. v2.12 ships **6 native modules** and **2 CVE decoys**. The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
 
 .. note::
 
@@ -207,11 +207,37 @@ Every module produces events with the same core fields:
      "ip": "203.0.113.7",
      "action": "Login failed",
      "user": "root",
+     "password": "toor",
      "port": 51022,
      "sensor_id": "dmz-paris-01"
    }
 
-Optional fields: ``user``, ``path``, ``user-agent``, ``port``, ``status`` (HTTP status code), ``cve`` (CVE decoys) and ``kind`` (``command`` for a command typed in a shell or run through a CVE). ``sensor_id`` is added by the manager from the sensor's certificate. All of these fields can be searched in :ref:`MQL <mql>`.
+Optional fields: ``user``, ``password`` (login attempts over SSH, Telnet and FTP), ``path``, ``user-agent``, ``port``, ``status`` (HTTP status code), ``cve`` (CVE decoys) and ``kind`` (``command`` for a command typed in a shell or run through a CVE). ``sensor_id`` is added by the manager from the sensor's certificate. All of these fields can be searched in :ref:`MQL <mql>`.
+
+.. _password-capture:
+
+Password Capture
+----------------
+
+The ``ssh``, ``telnet`` and ``ftp`` modules record the **username and password of every login attempt**, accepted or not. ``cve-2026-24061`` only records the usernames of its failed logins. To do so, their images build OpenSSH, vsftpd and the Telnet server from the sources of the distribution with a small patch, kept in ``modules/logins/``. The behaviour seen by the attacker does not change.
+
+- **Exact values**: what the attacker typed is kept as is, up to 128 bytes. Unprintable characters are shown escaped (``\x1b``), and an empty password is recorded as empty.
+- **No forged entries**: the values are encoded in the raw logs, so a username or password that imitates a log line cannot create a false event.
+- **Where they appear**: in the insights, the attacker's profile, the search and its JSON export, and the evidence of the campaigns.
+- **Where they never appear**: in the :doc:`integration API <api>`, the STIX exports, the :doc:`notifications` and :doc:`Inspektor <inspektor>`.
+- **Retention**: they are part of the events and are deleted with them, after 30 days by default (see :ref:`scheduled-jobs`).
+
+To keep the usernames without the passwords, add this line to ``sensor/.env`` and run ``start``:
+
+.. code-block:: text
+
+   RECORD_PASSWORDS=no
+
+The setting is specific to each sensor. Passwords already recorded stay until they expire.
+
+.. note::
+
+   Attackers sometimes try passwords stolen from real people. Depending on your country and organization, recording them may require a legal basis: check before you deploy, or turn the recording off.
 
 Web
 ---
@@ -255,19 +281,19 @@ SSH
      - Image
      - Container
    * - SSH server
-     - ubuntu:24.04 + OpenSSH
+     - ubuntu:24.04 + OpenSSH (built locally)
      - melissae_ssh
 
 .. code-block:: json
 
    [
-     {"protocol": "ssh", "ip": "203.0.113.7", "action": "Login failed", "user": "root", "port": 51022},
-     {"protocol": "ssh", "ip": "203.0.113.7", "action": "Login successful", "user": "guest", "port": 51040},
+     {"protocol": "ssh", "ip": "203.0.113.7", "action": "Login failed", "user": "root", "password": "toor", "port": 51022},
+     {"protocol": "ssh", "ip": "203.0.113.7", "action": "Login successful", "user": "guest", "password": "guest", "port": 51040},
      {"protocol": "ssh", "ip": "203.0.113.7", "action": "uname -a", "kind": "command"}
    ]
 
 - The account comes from the persona (``SHELL_USER`` / ``SHELL_PASSWORD``), the hostname from ``SHELL_HOSTNAME``. No account is built into the image.
-- Each login attempt produces **one event**, including the repeated attempts that syslog groups on a single line.
+- Each login attempt produces **one event** with its username and password, including the repeated attempts that syslog groups on a single line.
 - Every command typed in the shell is logged as a ``kind: command`` event and shows up in the attacker's shell session replay.
 
 FTP
@@ -288,8 +314,8 @@ FTP
 
    [
      {"protocol": "ftp", "ip": "203.0.113.7", "action": "Connection established"},
-     {"protocol": "ftp", "ip": "203.0.113.7", "action": "Login failed", "user": "anonymous"},
-     {"protocol": "ftp", "ip": "203.0.113.7", "action": "Login successful", "user": "backup"},
+     {"protocol": "ftp", "ip": "203.0.113.7", "action": "Login failed", "user": "anonymous", "password": "guest@example.com"},
+     {"protocol": "ftp", "ip": "203.0.113.7", "action": "Login successful", "user": "backup", "password": "backup"},
      {"protocol": "ftp", "ip": "203.0.113.7", "action": "PUT /bot.sh (2048 bytes)", "user": "backup"},
      {"protocol": "ftp", "ip": "203.0.113.7", "action": "DELETE /bot.sh", "user": "backup"}
    ]
@@ -360,14 +386,14 @@ Telnet
      - Image
      - Container
    * - Telnet server
-     - ubuntu:24.04 + inetutils-telnetd
+     - ubuntu:24.04 + inetutils-telnetd (built locally)
      - melissae_telnet
 
 .. code-block:: json
 
    [
-     {"protocol": "telnet", "ip": "203.0.113.7", "action": "Login failed", "user": "admin"},
-     {"protocol": "telnet", "ip": "203.0.113.7", "action": "Login successful", "user": "guest"},
+     {"protocol": "telnet", "ip": "203.0.113.7", "action": "Login failed", "user": "admin", "password": "7ujMko0admin"},
+     {"protocol": "telnet", "ip": "203.0.113.7", "action": "Login successful", "user": "guest", "password": "guest"},
      {"protocol": "telnet", "ip": "203.0.113.7", "action": "cat /proc/cpuinfo", "user": "guest", "kind": "command"}
    ]
 
@@ -405,7 +431,7 @@ CVE-2026-24061: Telnet authentication bypass
    * - Port
      - 23
    * - Image
-     - ubuntu:24.04 + inetutils-telnetd 2:2.5-3ubuntu4
+     - ubuntu:24.04 + inetutils-telnetd 2:2.5-3ubuntu4 (built locally, still vulnerable)
 
 **Vulnerability**: GNU inetutils ``telnetd`` passes the client's ``USER`` environment variable to ``login`` unchecked. A value of ``-f root`` is read by ``login`` as "already authenticated", which grants a root shell without credentials.
 

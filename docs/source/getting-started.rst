@@ -235,7 +235,7 @@ The sensor installer performs the following steps:
 
    The native modules are enabled by default and the CVE decoys are disabled. ``expected_cn`` is the CN of the manager certificate: the sensor only accepts remote commands from it.
 
-6. **mTLS test**: sends a test request to ``/api/ingest`` with the new certificate. An HTTP 400 or 405 confirms that the mTLS channel works.
+6. **mTLS test**: sends a test request to ``/api/ingest`` with the new certificate. An HTTP 405 confirms that the mTLS channel works. An HTTP 400 or 403 means that the manager refuses the certificate (see :ref:`certificate-refused`).
 
 7. **Egress firewall**: installs an iptables chain that drops every connection opened from the shell honeypots' network (``melissae-sh0``), so an attacker cannot use them to attack other hosts. On systemd hosts, two units are installed: ``melissae-egress.service`` re-applies the firewall at boot, before Docker, and ``melissae-sensor.service`` runs the daemon.
 
@@ -277,6 +277,8 @@ Starting Services
 .. code-block:: text
 
    sensor:my-sensor [0 active] > start
+
+The first ``start`` builds the images. Allow several minutes: the SSH, Telnet and FTP servers are built from the sources of the distribution, so that they can record the login attempts (see :ref:`password-capture`).
 
 The shell honeypots are never started if the egress firewall cannot be applied. ``start`` ends with an error when a service could not start: ``status`` shows which one. On the first ``start``, the raw logs move to the persona's ``LOGS_ROOT`` and ``sensor/logs`` becomes a link to it. When the code changed since the images were built (after a ``git pull``, for example), ``start`` rebuilds them before starting the modules. The sensor daemon runs on the host (through ``melissae-sensor.service`` when systemd is available, otherwise in the background with ``nohup``). It:
 
@@ -344,12 +346,52 @@ Run the poller by hand on the manager to see the exact error:
 
 On the sensor, ``test-connection`` checks the mTLS channel to the manager and ``daemon-log`` shows the daemon's own log.
 
+.. _certificate-refused:
+
+Troubleshooting a refused certificate
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A sensor certificate is valid for one year. Once it has expired or been revoked, ``test-connection`` says *Certificate refused by the manager* and the events wait in the sensor's buffer. Nothing is lost as long as the buffer is not full (512 MB).
+
+1. On the manager, run ``certs list`` to see the expiry dates, then ``certs renew <sensor-name>``. If the certificate was revoked, run ``enroll <sensor-name> <host>`` instead.
+2. On the sensor, paste the ``install`` line that was printed. The waiting events are then sent.
+
+Next Steps
+----------
+
+Once the first sensor is healthy, these options are worth a minute. Each one is a command on the manager:
+
+- ``trusted add <ip|range>``: your own scanners and monitoring stop raising alerts (see :ref:`trusted-ips`).
+- ``webhook set``: receive the alerts in Discord, Slack or any JSON endpoint (see :doc:`notifications`).
+- ``tokens create <name>``: give another tool read-only access to the attackers and campaigns (see :doc:`api`).
+
+.. _upgrading-to-2-12:
+
+Upgrading to 2.12
+-----------------
+
+v2.12 updates in place from v2.10 and v2.11:
+
+1. On the manager, run ``update`` and accept the restart.
+2. On every sensor, run ``update`` and accept the restart. The SSH, Telnet and FTP images are now built from the sources of the distribution: allow several minutes per sensor, and make sure it has Internet access. The decoys are stopped during the build. The persona, the logs and the buffer are kept.
+3. Leave each console (``exit``) and open it again: the one that ran ``update`` still has the old commands.
+
+Update the manager **before** the sensors. There is nothing to migrate and the sensors do not need to be enrolled again. Know what changes:
+
+- **Passwords are recorded** by the SSH, Telnet and FTP decoys, as soon as a sensor is updated. To keep only the usernames, add ``RECORD_PASSWORDS=no`` to ``sensor/.env`` before the ``update`` (see :ref:`password-capture`).
+- **Campaigns** can now link attackers that try the same rare username and password pair, so new campaigns can appear.
+- **Inspektor** has a new default model, Claude Sonnet 5.5. AWS has retired the previous default (Claude 3.5 Sonnet): if you use it, ``start`` and the Inspektor page say so. Run ``inspektor`` again and press Enter at the model prompt. A ``temperature`` left in ``inspektor/config.yml`` is refused by recent models: remove it.
+- **STIX exports** now have stable identifiers. Bundles exported by older versions had random ones, so remove those objects from your threat intelligence platform before you import a new bundle, or they will be there twice.
+- **Network operators** (AS) appear at once for new attackers. The older ones are completed gradually, 200 per minute.
+- **API**: the read-only API for other tools is under ``/api/v1/`` with its own tokens (see :doc:`api`). If a script used the dashboard routes with the dashboard login, move it there.
+- **Expired sensor certificates** no longer make a sensor lose its events (see :ref:`certificate-refused`).
+
 .. _upgrading-to-2-11:
 
 Upgrading to 2.11
 -----------------
 
-v2.11 updates in place from v2.10:
+These are the changes of v2.11, if you come from v2.10. The steps are those of :ref:`upgrading-to-2-12`, which brings you to the current version directly:
 
 1. On the manager, run ``update`` and accept the restart.
 2. On every sensor, run ``update`` and accept the restart. The decoys are created again with their new memory, process and log limits (see :ref:`decoy-limits`). The persona, the logs and the buffer are kept.
@@ -367,7 +409,7 @@ There is nothing to migrate and the sensors do not need to be enrolled again. Kn
 Upgrading to 2.10
 -----------------
 
-v2.10 and v2.11 update in place from v2.9. These steps bring you to the current version directly; read :ref:`upgrading-to-2-11` too for what it changes.
+v2.10 and later update in place from v2.9. These steps bring you to the current version directly; read :ref:`upgrading-to-2-11` and :ref:`upgrading-to-2-12` too for what they change.
 
 1. On the manager, run ``update``. On the next rule engine run (within a minute), a one-time migration cleans up the CVE-2026-24061 history: failed logins on the decoy lose their ``cve`` field and the MLS001 alerts they raised are deleted, then the verdicts are recalculated. Attackers that only brute forced the decoy keep their other detections (MLS013 for a Telnet brute force).
 2. On every sensor, **leave the console**, pull the code, and start the new console before updating. The v2.9 console cannot build the new images because the sensor has no persona yet:
@@ -419,16 +461,16 @@ Enabling Inspektor (optional)
 
    manager [3 active] > inspektor
 
-The command prompts for your Bedrock API key (created in the AWS console under **Amazon Bedrock › API keys**), the region and the model ID, saves them to the manager ``.env`` file (mode 600) with the ``inspektor`` Docker Compose profile, then builds and starts the ``melissae_inspektor`` container:
+The command prompts for your Bedrock API key (created in the AWS console under **Amazon Bedrock › API keys**), the region and the model, saves them to the manager ``.env`` file (mode 600) with the ``inspektor`` Docker Compose profile, then builds and starts the ``melissae_inspektor`` container:
 
 .. code-block:: text
 
    [?] Enable Inspektor AI analyst? [y/N] y
-   Bedrock API key: ...
+   Bedrock API key:
    AWS Region [us-east-1]:
-   Bedrock Model ID [anthropic.claude-3-5-sonnet-20240620-v1:0]:
+   Bedrock Model ID [default: Claude Sonnet 5.5]:
 
-Run ``inspektor`` again to reconfigure or disable it. Until it is configured, the **Inspektor** page shows a setup guide. See :doc:`inspektor` for the full reference.
+Press Enter at the model prompt to use the default one, Claude Sonnet 5.5. Run ``inspektor`` again to reconfigure or disable it. Until it is configured, the **Inspektor** page shows a setup guide. See :doc:`inspektor` for the full reference.
 
 .. note::
 

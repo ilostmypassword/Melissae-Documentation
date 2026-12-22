@@ -80,7 +80,7 @@ Each rule is a YAML file under ``rules/`` (one file per rule, named ``MLSxxx.yml
 Built-in Rules
 --------------
 
-Twenty-three rules ship with v2.11:
+Twenty-three rules ship with v2.12:
 
 .. list-table::
    :header-rows: 1
@@ -241,6 +241,33 @@ How Scoring Works
 
 This design makes detection logic **transparent and auditable**: every score increment is traceable to a specific rule, and operators can enable/disable, retune or extend rules without touching engine code.
 
+.. _trusted-ips:
+
+Trusted IPs
+-----------
+
+Your vulnerability scanner, your monitoring and your own tests reach the honeypots too. Declare their addresses as trusted, so that they do not raise alerts:
+
+.. code-block:: text
+
+   manager [3 active] > trusted add 192.0.2.10 Weekly vulnerability scan
+   manager [3 active] > trusted add 198.51.100.0/28 Office
+   manager [3 active] > trusted
+   manager [3 active] > trusted remove 192.0.2.10
+
+A trusted address:
+
+- raises no alert and no notification, has no score, and belongs to no campaign;
+- is left out of the attackers list, the STIX exports and the :doc:`integration API <api>`;
+- keeps its **logs**, which stay in the search with a *Trusted* tag. Its page shows which entry of the list covers it.
+
+Know how the list behaves:
+
+- **Adding** an address deletes the alerts, score and campaign links it already has. The command says what will be deleted and asks for a confirmation. It takes effect at once.
+- **Removing** it makes its new activity count again. What it did while it was trusted is not evaluated.
+- Adding an address that is already on the list updates its comment.
+- An entry is an address or a range (CIDR), in IPv4 or IPv6. The widest public range is ``/16`` in IPv4 and ``/32`` in IPv6, so that a typo cannot silence a large part of the Internet. Private ranges can be added whole. The list holds up to 1,000 entries.
+
 .. _campaigns:
 
 Campaigns
@@ -259,7 +286,7 @@ Attackers rarely work alone: a botnet spreads the same dropper from hundreds of 
    * - Strong
      - Same payload host, same payload URL, same exfiltration URL, same uploaded FTP file (name and size), identical shell command sequence (at least four distinct commands in a session).
    * - Supporting
-     - Same normalized shell command, user agent, credential dictionary (the set of usernames tried), set of HTTP paths, FTP upload (name only), MQTT topic, exfiltration endpoint, LLM API contacted, or IP referenced in commands.
+     - Same normalized shell command, user agent, credential dictionary (the set of usernames tried), username and password pair, set of HTTP paths, FTP upload (name only), MQTT topic, exfiltration endpoint, LLM API contacted, or IP referenced in commands.
    * - Weak
      - Same single username, single HTTP path, network block (``/24`` in IPv4, ``/48`` in IPv6), or request rhythm.
 
@@ -273,7 +300,7 @@ Attackers rarely work alone: a botnet spreads the same dropper from hundreds of 
 - **Mixed links** (medium): at least half of them.
 - **Loose links** (low): most members hang on a single supporting link. Treat the grouping as tentative; it gives no score boost.
 
-**Noise control.** A trait shared by a large part of the observed IPs (a common user agent, ``root`` as a username, ``/`` as a path) does not link anyone. Public services that anyone can use (GitHub, Pastebin, ``webhook.site``, tunnels, LLM APIs) are not strong links on their own. Private and reserved addresses, the sensors' own hosts and an attacker's own IP are ignored as indicators.
+**Noise control.** A trait shared by a large part of the observed IPs (a common user agent, ``root`` as a username, ``/`` as a path) does not link anyone. Public services that anyone can use (GitHub, Pastebin, ``webhook.site``, tunnels, LLM APIs) are not strong links on their own. Among the username and password pairs, only the unusual ones count: common passwords, passwords equal to the username, and pairs that opened a session on a decoy are left out. :ref:`Trusted addresses <trusted-ips>` are ignored. Private and reserved addresses, the sensors' own hosts and an attacker's own IP are ignored as indicators.
 
 **Stable ids.** A campaign keeps its ``#id`` from one run to the next as long as it keeps members of the previous run; when a campaign splits, the part with the most former members keeps the id. An id is never reused. When a campaign is merged into another one, its old ``#id`` leads to the campaign that absorbed it.
 
@@ -326,7 +353,7 @@ Melissae Query Language (MQL)
 
 MQL is the small DSL used both by the dashboard search bar and by the ``mql`` field of each rule. Supported features:
 
-- Field-scoped terms: ``protocol:ssh``, ``action:"Login failed"``, ``ip:203.0.113.7``, ``port:22``, ``user:root``, ``user-agent:nmap``, ``path:/admin``, ``status:200``, ``kind:command``, ``cve:CVE-2026-24061``, ``hour:14``, ``date:2026-12-18``, ``sensor:my-sensor``.
+- Field-scoped terms: ``protocol:ssh``, ``action:"Login failed"``, ``ip:203.0.113.7``, ``port:22``, ``user:root``, ``password:raspberry``, ``user-agent:nmap``, ``path:/admin``, ``status:200``, ``kind:command``, ``cve:CVE-2026-24061``, ``hour:14``, ``date:2026-12-18``, ``sensor:my-sensor``.
 - Values match as **case-insensitive substrings**: ``action:fail`` matches ``Login failed``, ``cve:CVE`` matches every CVE event, ``status:20`` matches 200 and 204. ``hour`` matches the hour only (``hour:14`` is 14:00–14:59). A complete IP address matches exactly: ``ip:10.0.0.1`` does not match ``10.0.0.12``.
 - ``hour`` accepts one or two digits: ``hour:9`` and ``hour:09`` are the same.
 - An unknown field name is searched as free text.
@@ -343,6 +370,7 @@ Examples
    protocol:telnet AND kind:command AND (action:wget OR action:busybox)
    cve:CVE-2021-41773 AND status:200 AND NOT path:/cgi-bin/
    protocol:modbus AND action:write
+   user:root AND password:"admin 123"
    user:nmap OR path:nmap OR user-agent:nmap
    sensor:dmz-paris-01 AND NOT ip:192.0.2.10
 
