@@ -62,7 +62,7 @@ Manager CLI
      - List registered sensors with their health status
    * -
      - ``sensor-exec <name> <action> [mod]``
-     - Remote control of a sensor over mTLS. ``<action>`` is one of ``start``, ``stop``, ``restart``, ``status``. ``[mod]`` is a module name (``ssh``, ``ftp``, ``http``, ``modbus``, ``mqtt``, ``telnet``, ``cve-2026-24061``, ``cve-2021-41773``) or ``all`` (default). The command waits up to 100 seconds for the answer, only acts on honeypot containers, and ends with an error when the action fails on the sensor
+     - Remote control of a sensor over mTLS. ``<action>`` is one of ``start``, ``stop``, ``restart``, ``status``. ``[mod]`` is a module name (``ssh``, ``ftp``, ``http``, ``modbus``, ``mqtt``, ``telnet``, ``cve-2026-24061``, ``cve-2021-41773``, ``cve-2025-55182``) or ``all`` (default). The command waits up to 100 seconds for the answer, only acts on honeypot containers, and ends with an error when the action fails on the sensor
    * -
      - ``revoke <name>``
      - Revoke the sensor certificate (CRL) and unregister the sensor, after a confirmation (type ``yes``). It refuses the certificate of the manager itself: replace that one with ``certs renew manager``
@@ -178,11 +178,11 @@ Sensor CLI
      - ``list``
      - List available modules with their state
    * -
-     - ``enable <module>``
-     - Enable a module (warns when its port conflicts with another enabled module)
+     - ``enable <module>...``
+     - Enable one or more modules, for example ``enable ssh ftp telnet``. Warns when two enabled modules use the same port. When one of the names is unknown, nothing is changed. No module is enabled on a new sensor
    * -
-     - ``disable <module>``
-     - Disable a module. When it is still running, it warns that its events are no longer collected: run ``stop <module>``
+     - ``disable <module>...``
+     - Disable one or more modules. For each one that is still running, it warns that its events are no longer collected: run ``stop <module>``
    * -
      - ``persona [show|rotate]``
      - Show the decoy identity of this sensor (accounts, hostname, web page, FTP passive ports, logs location), or draw a new one (then run ``restart``). See :ref:`sensor-persona`

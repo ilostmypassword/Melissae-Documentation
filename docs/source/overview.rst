@@ -24,10 +24,11 @@ All sensor-to-manager communications are authenticated with mutual TLS using an 
 
 .. rubric:: Honeypot Modules
 
-Eight modules ship with v2.13: Web (Nginx + Apache), SSH, FTP, Telnet, Modbus/ICS and MQTT, plus two **CVE decoys** that reproduce real vulnerabilities to catch targeted exploitation:
+Nine modules ship with v2.14: Web (Nginx + Apache), SSH, FTP, Telnet, Modbus/ICS and MQTT, plus three **CVE decoys** that reproduce real vulnerabilities to catch targeted exploitation. You choose the ones each sensor runs:
 
 - ``cve-2026-24061``: GNU inetutils telnetd authentication bypass (root shell).
 - ``cve-2021-41773``: Apache 2.4.49 path traversal and CGI command execution (CVE-2021-41773 / CVE-2021-42013), based on `vulhub <https://github.com/vulhub/vulhub/tree/master/httpd/CVE-2021-41773>`_.
+- ``cve-2025-55182``: React2Shell, command execution on a site that imitates Next.js.
 
 Each sensor draws its own decoy identity (accounts, hostname, web page, FTP passive ports, logs location), so two sensors never share a fingerprint. Modules that hand out a shell run on an isolated Docker network whose outbound traffic is dropped by an egress firewall, and their logs are kept out of the attacker's reach. Every command sent to these shells is recorded, with or without a terminal. See :doc:`modules`.
 
@@ -44,7 +45,7 @@ The SSH, Telnet and FTP decoys record the exact username and password of every l
    * - **Overview**
      - Key figures with trends vs the previous 24h (including the number of campaigns), new alerts, live sensor topology and activity charts.
    * - **Alerts**
-     - Keyboard-driven triage queue grouped by rule and source, "new since last visit" filter, bulk acknowledge / resolve with undo, and the read-only catalog of the 23 detection rules.
+     - Keyboard-driven triage queue grouped by rule and source, "new since last visit" filter, bulk acknowledge / resolve with undo, and the read-only catalog of the 25 detection rules.
    * - **Attackers**
      - Verdict list with STIX 2.1 export, GeoIP attack map and insights (usernames, passwords and pairs tried, HTTP paths, user agents, countries).
    * - **Attacker profile**
@@ -64,7 +65,7 @@ A sensor and period selector scopes every page, and ``Ctrl+K`` (``⌘+K`` on mac
 
 .. rubric:: Rule-Based Scoring
 
-23 YAML detection rules rate each attacker from 0 to 100 (benign · suspicious · malicious). Every point of a verdict can be traced back to a rule. The addresses you declare as **trusted** (your own scanners, your monitoring) raise no alert and get no score. See :doc:`scoring`.
+25 YAML detection rules rate each attacker from 0 to 100 (benign · suspicious · malicious). Every point of a verdict can be traced back to a rule. The addresses you declare as **trusted** (your own scanners, your monitoring) raise no alert and get no score. See :doc:`scoring`.
 
 .. rubric:: Campaign Clustering
 

@@ -82,7 +82,7 @@ Only ``id`` and ``mql`` are required. A missing or invalid ``severity``, ``lookb
 Built-in Rules
 --------------
 
-Twenty-three rules ship with v2.13:
+Twenty-five rules ship with v2.14:
 
 .. list-table::
    :header-rows: 1
@@ -179,7 +179,7 @@ Twenty-three rules ship with v2.13:
      - 70
      - The traversal returned a file: the attacker read data off the host, so the IP is malicious on its own
    * - MLS018
-     - Command execution through Apache CGI traversal (``protocol:http AND kind:command``)
+     - Command execution through Apache CGI traversal (a command tagged CVE-2021-41773 or CVE-2021-42013)
      - critical
      - 85
      - Remote code execution on the decoy
@@ -208,6 +208,16 @@ Twenty-three rules ship with v2.13:
      - high
      - 45
      - Web request only, matched on the path
+   * - MLS024
+     - React2Shell exploitation attempt (CVE-2025-55182)
+     - high
+     - 50
+     - Any request that carries the exploit, including scanners that only check for the flaw
+   * - MLS025
+     - Command execution through React2Shell (``cve:CVE-2025-55182 AND kind:command``)
+     - critical
+     - 85
+     - The request carries a system command or server-side JavaScript
 
 MLS019 to MLS023 carry the ``agentic-framework`` tag: they cover the techniques documented for offensive frameworks driven by AI agents. Only MLS019 points to a named framework, ARTEX. The campaigns use these tags for their :ref:`attribution <campaign-attribution>`.
 

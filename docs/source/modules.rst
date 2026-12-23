@@ -1,11 +1,11 @@
 Modules
 =======
 
-Every honeypot is a container, so contributors can add new modules easily. v2.13 ships **6 native modules** and **2 CVE decoys**. The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
+Every honeypot is a container, so contributors can add new modules easily. v2.14 ships **6 native modules** and **3 CVE decoys**. None is enabled on a new sensor: you choose them with ``enable`` (see :ref:`configuring-modules`). The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
 
 .. note::
 
-   **Port conflict rule**: modules that bind the same host port cannot run together. ``telnet`` and ``cve-2026-24061`` both use port 23: ``enable`` warns about the conflict and ``start`` refuses to run until one of them is disabled.
+   **Port conflict rule**: modules that bind the same host port cannot run together. ``telnet`` and ``cve-2026-24061`` both use port 23, ``http`` and ``cve-2025-55182`` both use port 80. ``enable`` warns about the conflict and ``start`` refuses to run until one of them is disabled.
 
 Summary
 -------
@@ -59,6 +59,11 @@ Summary
      - 8080
      - Isolated
      - Apache 2.4.49 path traversal + CGI command execution
+   * - ``cve-2025-55182``
+     - melissae_cve_2025_55182
+     - 80
+     - Isolated
+     - React2Shell on a Next.js decoy, command execution
 
 System services:
 
@@ -99,7 +104,7 @@ Up to v2.9, every sensor shipped the same accounts, hostnames, web page and log 
    * - Key
      - Used for
    * - ``SHELL_HOSTNAME``
-     - Hostname of the ``ssh``, ``telnet`` and ``cve-2026-24061`` containers, in the style of a cloud or VPS host (``ip-10-21-57-239``, ``srv-web-03``, ``atlas-07``, ``vmi4821937``…)
+     - Hostname of the ``ssh``, ``telnet``, ``cve-2026-24061`` and ``cve-2025-55182`` containers, in the style of a cloud or VPS host (``ip-10-21-57-239``, ``srv-web-03``, ``atlas-07``, ``vmi4821937``…)
    * - ``SHELL_USER`` / ``SHELL_PASSWORD``
      - The weak account of ``ssh`` and ``telnet``, picked from common brute-force pairs (``admin:admin123``, ``pi:raspberry``, ``oracle:oracle``…)
    * - ``FTP_USER`` / ``FTP_PASSWORD``
@@ -109,7 +114,7 @@ Up to v2.9, every sensor shipped the same accounts, hostnames, web page and log 
    * - ``FTP_PASV_ADDRESS``
      - The address announced in passive replies. Filled with the sensor's public IPv4 when it has one, empty otherwise
    * - ``WEB_SITE`` / ``WEB_BRAND``
-     - The page served by the web module (``nginx-welcome``, ``maintenance``, ``coming-soon`` or ``portal``) and the company name it shows
+     - The page served by the web module (``nginx-welcome``, ``maintenance``, ``coming-soon`` or ``portal``) and the company name it shows. ``cve-2025-55182`` shows the same name
    * - ``LOGS_ROOT``
      - Where the raw honeypot logs live on the host (``/srv/docker/log``, ``/opt/stack/log``…). ``sensor/logs`` becomes a link to it, so the logs path seen from inside a container no longer names Melissae
 
@@ -146,7 +151,7 @@ The decoys also behave like the stock software they imitate: the web proxy answe
 Shell Isolation & Log Integrity
 -------------------------------
 
-The modules that hand out a shell (``ssh``, ``telnet`` and both CVE decoys) run on the ``melissae_shells`` Docker network (``172.30.1.0/24``, bridge ``melissae-sh0``):
+The modules that hand out a shell (``ssh``, ``telnet`` and the CVE decoys) run on the ``melissae_shells`` Docker network (``172.30.1.0/24``, bridge ``melissae-sh0``):
 
 - **No outbound access**: the egress firewall (``melissae-firewall.sh``) drops every connection opened from this network, so a compromised honeypot cannot be used to attack other hosts or download payloads. The ``Sensors`` page shows its state for each sensor, and ``firewall status`` shows it on the sensor.
 - **No container-to-container traffic** on the network.
@@ -200,6 +205,9 @@ Every decoy container runs with ``no-new-privileges``, so a process cannot gain 
    * - melissae_proxy, melissae_mqtt
      - 256 MB
      - 64
+   * - melissae_cve_2025_55182
+     - 256 MB
+     - 256
    * - melissae_cve_2021_41773
      - 128 MB
      - 96
@@ -230,6 +238,8 @@ Every module produces events with the same core fields:
    }
 
 Optional fields: ``user``, ``password`` (login attempts over SSH, Telnet and FTP), ``path``, ``user-agent``, ``port``, ``status`` (HTTP status code), ``cve`` (CVE decoys) and ``kind`` (``command`` for a command sent to a shell or run through a CVE). ``sensor_id`` is added by the manager from the sensor's certificate. All of these fields can be searched in :ref:`MQL <mql>`.
+
+Bytes that cannot be displayed are written as ``\x16``. A port scanner such as Nmap sends probes for many protocols to every port, so a web decoy records lines like ``\x16\x03\x01…`` with the action ``INVALID``: this is normal. ``http``, ``cve-2021-41773`` and ``cve-2025-55182`` all give events with the protocol ``http``, and an event does not say which of them received the request.
 
 .. _password-capture:
 
@@ -507,3 +517,46 @@ To check the decoy after enabling it, use the public proof-of-concept requests f
    curl -v --data 'echo;id' 'http://<sensor-ip>:8080/cgi-bin/.%2e/.%2e/.%2e/.%2e/bin/sh'
 
 Then look for ``cve:CVE-2021-41773`` in the search and for MLS016–MLS018 in the alerts. The container runs as a read-only filesystem with the CGI process as ``daemon``, without outbound access.
+
+CVE-2025-55182: React2Shell
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Property
+     - Value
+   * - CVE
+     - `CVE-2025-55182 <https://nvd.nist.gov/vuln/detail/CVE-2025-55182>`_
+   * - CVSS
+     - 10.0 CRITICAL
+   * - Affected
+     - React Server Components 19.0.0, 19.1.0, 19.1.1 and 19.2.0, and the frameworks built on them, such as Next.js (`React advisory <https://react.dev/blog/2025/12/03/critical-security-vulnerability-in-react-server-components>`_)
+   * - Module / container
+     - ``cve-2025-55182`` / melissae_cve_2025_55182
+   * - Port
+     - 80
+   * - Image
+     - node:20-slim with a small Python server (built locally). It contains no vulnerable version of React or Next.js
+
+**Vulnerability**: React Server Components deserialize the requests sent to Server Functions without checking them. A forged request makes the server run the attacker's code, without any account.
+
+**What the decoy does**: it answers like a Next.js 15.0.3 site, with a sign-in page that shows the company name of the persona (``WEB_BRAND``). The server is not vulnerable itself. It recognizes the exploit, extracts the system commands it carries, really runs them in the container as the user ``nextjs``, and sends their output back where the exploit expects it. The attacker can therefore go on after the exploitation.
+
+A request that carries the exploit produces an event tagged with the CVE. When it contains commands, an additional ``kind: command`` event shows them:
+
+.. code-block:: json
+
+   [
+     {"protocol": "http", "ip": "203.0.113.7", "action": "POST", "path": "/", "status": 500, "cve": "CVE-2025-55182"},
+     {"protocol": "http", "ip": "203.0.113.7", "action": "id", "user": "nextjs", "kind": "command", "status": 500, "cve": "CVE-2025-55182"}
+   ]
+
+- Other server-side JavaScript is recorded as a ``kind: command`` event, but it is not run.
+- The commands of one request share 10 seconds, and their output is cut at 32 KB. The programs left behind by the attacker are stopped after five minutes without a new command.
+- The other requests to the site are recorded as ordinary HTTP events, without the ``cve`` field.
+
+Detection: MLS024 (exploitation attempt, high) and MLS025 (command execution, critical). The commands also appear in the attacker's shell session replay. To find them, search for ``cve:CVE-2025-55182``.
+
+The container has a read-only root filesystem, a reduced set of capabilities and tight resource limits, without outbound access: an attacker can run commands, but cannot download anything from the Internet.

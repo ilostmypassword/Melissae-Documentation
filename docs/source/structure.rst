@@ -63,8 +63,9 @@ Project Structure
    │   ├── shell/                        # Command logging shared by the shell honeypots
    │   └── cve/                          # CVE decoys
    │       ├── CVE-2026-24061/           # Telnet authentication bypass
-   │       └── CVE-2021-41773/           # Apache path traversal + CGI command execution
-   ├── rules/                            # YAML detection rules (MLS001 … MLS023)
+   │       ├── CVE-2021-41773/           # Apache path traversal + CGI command execution
+   │       └── CVE-2025-55182/           # React2Shell (Next.js decoy)
+   ├── rules/                            # YAML detection rules (MLS001 … MLS025)
    ├── tests/                            # Automated tests, sample logs and rule events (run.sh)
    ├── docs/                             # Logo and screenshots of the README
    ├── CONTRIBUTING.md

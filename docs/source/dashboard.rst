@@ -89,7 +89,7 @@ Keyboard shortcuts (press ``?`` to display them):
 
 |
 
-The **Detection rules** tab lists the 23 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`). A rule that cannot run is marked *Not evaluated*: expand it to read why and which file to fix.
+The **Detection rules** tab lists the 25 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`). A rule that cannot run is marked *Not evaluated*: expand it to read why and which file to fix.
 
 Sensors
 -------
@@ -253,6 +253,7 @@ Examples:
 
    protocol:ssh AND kind:command AND (action:wget OR action:curl)
    cve:CVE-2021-41773 AND status:200
+   cve:CVE-2025-55182 AND kind:command
    protocol:telnet AND action:successful AND NOT kind:command
    protocol:modbus AND action:write
    user:root AND password:raspberry
