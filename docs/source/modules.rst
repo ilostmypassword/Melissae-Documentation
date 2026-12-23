@@ -1,7 +1,7 @@
 Modules
 =======
 
-Every honeypot is a container, so contributors can add new modules easily. v2.12 ships **6 native modules** and **2 CVE decoys**. The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
+Every honeypot is a container, so contributors can add new modules easily. v2.13 ships **6 native modules** and **2 CVE decoys**. The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
 
 .. note::
 
@@ -132,7 +132,7 @@ Show and change it from the sensor CLI:
 
    sensor:my-sensor [6 active] > persona rotate    # draw new values, then run restart
 
-- **Edit by hand**: change a value in ``sensor/.env``, then ``restart``. The CLI checks every value before it starts the modules and refuses an invalid one (reserved user names such as ``root``, an out-of-range port, an unknown site).
+- **Edit by hand**: change a value in ``sensor/.env``, then ``restart``. The CLI checks every value before it starts the modules and refuses an invalid one (reserved user names such as ``root``, an out-of-range port, an unknown site). Write a password that contains ``$``, ``#`` or ``\`` between single quotes (``SHELL_PASSWORD='P@ss$word'``): Docker Compose can change it otherwise, and the decoy would expect another password. The CLI refuses a value that would be changed.
 - ``persona rotate`` draws everything again except ``LOGS_ROOT``, and rewrites the web page.
 - The credentials of v2.9 and older (``user:admin``, ``admin:telnet``, ``ftpuser:ftppass``) are never drawn: they are part of the public fingerprint.
 - The modules refuse to start without a persona: run them with ``melissae-sensor.sh``, not with ``docker compose`` directly.
@@ -157,6 +157,23 @@ The modules that hand out a shell (``ssh``, ``telnet`` and both CVE decoys) run 
 
    ``cve-2026-24061`` hands out a real root shell inside its container, so nothing inside that container is safe from the attacker. Its events show what the attacker did, but they are not tamper-proof: an attacker can still replay commands under an IP that has logged in.
 
+.. _command-recording:
+
+Command Recording
+-----------------
+
+The ``ssh``, ``telnet`` and ``cve-2026-24061`` decoys record what the attacker sends to the shell, each command as one ``kind: command`` event:
+
+- the commands typed at the prompt, including after ``sh``, which is bash in these decoys. A command sent several times in a row gives one event each time, and a loop is recorded once, as it was typed;
+- over SSH, the commands sent without a terminal (``ssh host 'uname -a; id'``) and the scripts sent to the shell on its standard input, line by line;
+- a command that is still running when the session ends;
+- the commands typed after the attacker turned the shell history off (``HISTSIZE=0``, ``set +o history``).
+
+Two things are only seen from the outside:
+
+- **File transfers**: ``sftp`` and recent versions of ``scp`` appear as ``/usr/lib/openssh/sftp-server``, without the names of the files. The older ``scp`` protocol shows the destination (``scp -t /tmp/bot.sh``).
+- **Other programs**: a script file, a downloaded binary or another interpreter appears as the command that started it, not what it does next.
+
 .. _decoy-limits:
 
 Resource Limits
@@ -174,10 +191,10 @@ Every decoy container runs with ``no-new-privileges``, so a process cannot gain 
    * - melissae_apache1, melissae_apache2
      - 512 MB
      - 512
-   * - melissae_ftp
+   * - melissae_ftp, melissae_telnet
      - 256 MB
      - 512
-   * - melissae_ssh, melissae_telnet, melissae_modbus
+   * - melissae_ssh, melissae_modbus
      - 256 MB
      - 256
    * - melissae_proxy, melissae_mqtt
@@ -212,7 +229,7 @@ Every module produces events with the same core fields:
      "sensor_id": "dmz-paris-01"
    }
 
-Optional fields: ``user``, ``password`` (login attempts over SSH, Telnet and FTP), ``path``, ``user-agent``, ``port``, ``status`` (HTTP status code), ``cve`` (CVE decoys) and ``kind`` (``command`` for a command typed in a shell or run through a CVE). ``sensor_id`` is added by the manager from the sensor's certificate. All of these fields can be searched in :ref:`MQL <mql>`.
+Optional fields: ``user``, ``password`` (login attempts over SSH, Telnet and FTP), ``path``, ``user-agent``, ``port``, ``status`` (HTTP status code), ``cve`` (CVE decoys) and ``kind`` (``command`` for a command sent to a shell or run through a CVE). ``sensor_id`` is added by the manager from the sensor's certificate. All of these fields can be searched in :ref:`MQL <mql>`.
 
 .. _password-capture:
 
@@ -293,8 +310,9 @@ SSH
    ]
 
 - The account comes from the persona (``SHELL_USER`` / ``SHELL_PASSWORD``), the hostname from ``SHELL_HOSTNAME``. No account is built into the image.
-- Each login attempt produces **one event** with its username and password, including the repeated attempts that syslog groups on a single line.
-- Every command typed in the shell is logged as a ``kind: command`` event and shows up in the attacker's shell session replay.
+- Each login attempt produces **one event** with its username and password, even when the same pair is tried several times in a row.
+- Every command sent to the shell, with or without a terminal, is logged as a ``kind: command`` event and shows up in the attacker's shell session replay. See :ref:`command-recording`.
+- **One client cannot keep the others out**: an address can hold 40 connections that have not logged in yet, out of 100 for the whole decoy.
 
 FTP
 ---
@@ -351,6 +369,7 @@ Modbus
 - **Randomized identifiers**: serial numbers and firmware versions change at each start.
 - **Siemens profile**: S7-xxxxxx serials, V3.x–V4.x firmware, 1000 registers. **Schneider profile**: M340-xxxxx-X serials, V2.x–V3.x firmware, 2000 registers.
 - Write attempts trigger rule MLS007 (ICS tampering).
+- The decoy serves up to 32 connections per address and 512 in total. The next ones are closed and recorded as ``Connection refused - Too many connections``.
 
 MQTT
 ----
@@ -398,6 +417,9 @@ Telnet
    ]
 
 - The account and hostname come from the persona (``SHELL_USER`` / ``SHELL_PASSWORD``, ``SHELL_HOSTNAME``), as for SSH.
+- **One login attempt per connection**: the server closes the connection after a failed login. Brute-force tools then open a new one for each password, so every password of their list is recorded. ``cve-2026-24061`` does the same.
+- A client that does not answer the Telnet negotiation gets the login prompt after 5 seconds.
+- Commands are recorded as for SSH (see :ref:`command-recording`).
 - Raw logs are written to ``sensor/logs/telnet/`` (``auth.log`` and ``commands.log``), where ``sensor/logs`` links to the persona's ``LOGS_ROOT``.
 
 CVE Decoys

@@ -280,13 +280,13 @@ Starting Services
 
 The first ``start`` builds the images. Allow several minutes: the SSH, Telnet and FTP servers are built from the sources of the distribution, so that they can record the login attempts (see :ref:`password-capture`).
 
-The shell honeypots are never started if the egress firewall cannot be applied. ``start`` ends with an error when a service could not start: ``status`` shows which one. On the first ``start``, the raw logs move to the persona's ``LOGS_ROOT`` and ``sensor/logs`` becomes a link to it. When the code changed since the images were built (after a ``git pull``, for example), ``start`` rebuilds them before starting the modules. The sensor daemon runs on the host (through ``melissae-sensor.service`` when systemd is available, otherwise in the background with ``nohup``). It:
+The shell honeypots are never started if the egress firewall cannot be applied. ``start`` ends with an error when a service or the daemon could not start: ``status`` shows which one. On the first ``start``, the raw logs move to the persona's ``LOGS_ROOT`` and ``sensor/logs`` becomes a link to it. When the code changed since the images were built (after a ``git pull``, for example), ``start`` rebuilds them before starting the modules. The sensor daemon runs on the host (through ``melissae-sensor.service`` when systemd is available, otherwise in the background with ``nohup``). It:
 
 - parses the raw logs of the honeypots (incremental, hash-based deduplication);
 - buffers the events in a local SQLite database (up to 512 MB);
 - pushes batches (up to 500 events or 3 MB) to ``POST /api/ingest`` every 10 seconds over mTLS;
 - exposes the health and command endpoint on port 8444 for the manager;
-- backs off exponentially (up to 5 minutes) when the manager is unreachable.
+- keeps reading the logs when the manager is unreachable, and retries less and less often (up to every 5 minutes).
 
 Accessing the Dashboard
 -----------------------
@@ -343,6 +343,7 @@ Run the poller by hand on the manager to see the exact error:
 
 - ``timed out``: a firewall drops the traffic.
 - ``Connection refused``: the path is open but the sensor daemon is stopped; run ``start`` on the sensor.
+- ``health report too slow``: the sensor accepted the connection but did not finish its answer within 10 seconds; check its load and the network.
 
 On the sensor, ``test-connection`` checks the mTLS channel to the manager and ``daemon-log`` shows the daemon's own log.
 
@@ -365,18 +366,32 @@ Once the first sensor is healthy, these options are worth a minute. Each one is 
 - ``webhook set``: receive the alerts in Discord, Slack or any JSON endpoint (see :doc:`notifications`).
 - ``tokens create <name>``: give another tool read-only access to the attackers and campaigns (see :doc:`api`).
 
+.. _upgrading-to-2-13:
+
+Upgrading to 2.13
+-----------------
+
+v2.13 updates in place from v2.10, v2.11 and v2.12:
+
+1. On the manager, run ``update`` and accept the restart.
+2. On every sensor, run ``update`` and accept the restart. The images of the decoys are rebuilt, some of them from the sources of the distribution: allow several minutes per sensor, and make sure it has Internet access. The decoys are stopped during the build. The persona, the logs and the buffer are kept.
+3. Leave each console (``exit``) and open it again: the one that ran ``update`` still has the old commands.
+
+Update the manager **before** the sensors. There is nothing to migrate and the sensors do not need to be enrolled again. If you come from v2.10 or v2.11, read :ref:`upgrading-to-2-12` too: the passwords tried by attackers are recorded since that version. Know what changes:
+
+- **More commands are recorded** by the SSH, Telnet and CVE-2026-24061 decoys: those sent without a terminal (``ssh host 'command'``), scripts sent to the shell, what follows ``sh``, repeated commands, and the one still running when the session ends (see :ref:`command-recording`). Expect more MLS009 and MLS015 alerts, and higher scores for some attackers.
+- **More Telnet attempts are recorded**: the decoys close the connection after one failed login, so that brute-force tools send every password of their list. Up to v2.12.1, the decoys missed most of the passwords tried by tools such as hydra.
+- **Incomplete rules no longer run.** If you wrote your own rules, open *Alerts › Detection rules* after the update: a rule whose query lacks a term or a parenthesis used to match more events than intended, and is now marked *Not evaluated* with the reason. The 23 built-in rules are not affected.
+- **Decoy accounts**: up to v2.12, a sensor whose persona drew ``operator`` or ``backup`` refused every SSH and Telnet login, even with the right password. These accounts now work, so that sensor can start to see successful logins.
+- **Passwords set by hand**: if you changed ``SHELL_PASSWORD`` or ``FTP_PASSWORD`` in ``sensor/.env`` and Docker Compose would alter the value (``$``, ``#`` or ``\``), ``start`` stops and asks you to write it between single quotes (see :ref:`sensor-persona`).
+- **Scripts**: the sensor commands can be run without the console (``./melissae-sensor.sh status``), and more commands of both CLIs end with an error code when they fail. Check the scripts that call them.
+
 .. _upgrading-to-2-12:
 
 Upgrading to 2.12
 -----------------
 
-v2.12 updates in place from v2.10 and v2.11:
-
-1. On the manager, run ``update`` and accept the restart.
-2. On every sensor, run ``update`` and accept the restart. The SSH, Telnet and FTP images are now built from the sources of the distribution: allow several minutes per sensor, and make sure it has Internet access. The decoys are stopped during the build. The persona, the logs and the buffer are kept.
-3. Leave each console (``exit``) and open it again: the one that ran ``update`` still has the old commands.
-
-Update the manager **before** the sensors. There is nothing to migrate and the sensors do not need to be enrolled again. Know what changes:
+These are the changes of v2.12, if you come from v2.10 or v2.11. Follow the steps of :ref:`upgrading-to-2-13`, which bring you to the current version directly. Know what changes:
 
 - **Passwords are recorded** by the SSH, Telnet and FTP decoys, as soon as a sensor is updated. To keep only the usernames, add ``RECORD_PASSWORDS=no`` to ``sensor/.env`` before the ``update`` (see :ref:`password-capture`).
 - **Campaigns** can now link attackers that try the same rare username and password pair, so new campaigns can appear.
@@ -391,7 +406,7 @@ Update the manager **before** the sensors. There is nothing to migrate and the s
 Upgrading to 2.11
 -----------------
 
-These are the changes of v2.11, if you come from v2.10. The steps are those of :ref:`upgrading-to-2-12`, which brings you to the current version directly:
+These are the changes of v2.11, if you come from v2.10. The steps are those of :ref:`upgrading-to-2-13`, which brings you to the current version directly:
 
 1. On the manager, run ``update`` and accept the restart.
 2. On every sensor, run ``update`` and accept the restart. The decoys are created again with their new memory, process and log limits (see :ref:`decoy-limits`). The persona, the logs and the buffer are kept.
@@ -409,7 +424,7 @@ There is nothing to migrate and the sensors do not need to be enrolled again. Kn
 Upgrading to 2.10
 -----------------
 
-v2.10 and later update in place from v2.9. These steps bring you to the current version directly; read :ref:`upgrading-to-2-11` and :ref:`upgrading-to-2-12` too for what they change.
+v2.10 and later update in place from v2.9. These steps bring you to the current version directly; read :ref:`upgrading-to-2-11`, :ref:`upgrading-to-2-12` and :ref:`upgrading-to-2-13` too for what they change.
 
 1. On the manager, run ``update``. On the next rule engine run (within a minute), a one-time migration cleans up the CVE-2026-24061 history: failed logins on the decoy lose their ``cve`` field and the MLS001 alerts they raised are deleted, then the verdicts are recalculated. Attackers that only brute forced the decoy keep their other detections (MLS013 for a Telnet brute force).
 2. On every sensor, **leave the console**, pull the code, and start the new console before updating. The v2.9 console cannot build the new images because the sensor has no persona yet:

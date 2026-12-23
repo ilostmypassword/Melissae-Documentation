@@ -24,12 +24,12 @@ All sensor-to-manager communications are authenticated with mutual TLS using an 
 
 .. rubric:: Honeypot Modules
 
-Eight modules ship with v2.12: Web (Nginx + Apache), SSH, FTP, Telnet, Modbus/ICS and MQTT, plus two **CVE decoys** that reproduce real vulnerabilities to catch targeted exploitation:
+Eight modules ship with v2.13: Web (Nginx + Apache), SSH, FTP, Telnet, Modbus/ICS and MQTT, plus two **CVE decoys** that reproduce real vulnerabilities to catch targeted exploitation:
 
 - ``cve-2026-24061``: GNU inetutils telnetd authentication bypass (root shell).
 - ``cve-2021-41773``: Apache 2.4.49 path traversal and CGI command execution (CVE-2021-41773 / CVE-2021-42013), based on `vulhub <https://github.com/vulhub/vulhub/tree/master/httpd/CVE-2021-41773>`_.
 
-Each sensor draws its own decoy identity (accounts, hostname, web page, FTP passive ports, logs location), so two sensors never share a fingerprint. Modules that hand out a shell run on an isolated Docker network whose outbound traffic is dropped by an egress firewall, and their logs are kept out of the attacker's reach. See :doc:`modules`.
+Each sensor draws its own decoy identity (accounts, hostname, web page, FTP passive ports, logs location), so two sensors never share a fingerprint. Modules that hand out a shell run on an isolated Docker network whose outbound traffic is dropped by an egress firewall, and their logs are kept out of the attacker's reach. Every command sent to these shells is recorded, with or without a terminal. See :doc:`modules`.
 
 .. rubric:: Password Capture
 

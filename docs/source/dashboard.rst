@@ -11,9 +11,9 @@ Common Controls
 - **Health banner**: a banner appears when a sensor is unreachable or degraded. It can be dismissed until the situation changes.
 - **Attacker links**: every IP in the dashboard opens the attacker's profile, and every ``#id`` badge opens the campaign. A *Trusted* tag marks the addresses of your :ref:`trusted list <trusted-ips>`.
 - **Times**: every date and time is shown in UTC.
-- **Polling**: pages refresh on their own and pause while the browser tab is hidden. When a refresh fails, the page keeps the last data received, says so and offers to retry.
+- **Polling**: pages refresh on their own and pause while the browser tab is hidden. When a refresh fails, the page keeps the last data received, says so and offers to retry. When the data of a new period, sensor or filter cannot be loaded, the page shows the error, never the data of the previous one.
 - **Links that keep the view**: the filters and sorting of the alerts, attackers, campaigns and search lists are kept in the URL, so a link or a page reload opens the same list.
-- **Keyboard and small screens**: rows, map markers and topology nodes can be reached with ``Tab`` and opened with ``Enter``. The layout adapts to phones and tablets.
+- **Keyboard and small screens**: rows, map markers and topology nodes can be reached with ``Tab`` and opened with ``Enter``, and scrolling panels can be scrolled with the arrow keys. Charts have names for screen readers. The layout adapts to phones and tablets.
 
 Overview
 --------
@@ -24,7 +24,7 @@ Overview
 
 |
 
-The home page answers "what is happening right now" (refreshed every 30 seconds):
+The home page answers "what is happening right now". It is refreshed every 30 seconds, and a message names the panels that could not be. It shows:
 
 - **Key figures**: events, attackers, campaigns, intrusions (successful logins), CVE exploits and healthy sensors, with the trend vs the previous 24h. The campaign count turns red when a campaign reached the execution or payload stage; click it to open the Campaigns page.
 - **New alerts**: the latest alerts not yet triaged, one row per rule and source with a hit count. *Triage* opens the Alerts queue.
@@ -89,7 +89,7 @@ Keyboard shortcuts (press ``?`` to display them):
 
 |
 
-The **Detection rules** tab lists the 23 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`).
+The **Detection rules** tab lists the 23 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`). A rule that cannot run is marked *Not evaluated*: expand it to read why and which file to fix.
 
 Sensors
 -------
@@ -120,7 +120,7 @@ Attackers
 
 |
 
-The **Attackers** page has three tabs.
+The **Attackers** page has three tabs, refreshed every minute.
 
 **List**: every attacker in scope with its verdict and score, campaign, origin, protocols, top detections, alert count and last activity. Filter by verdict (with the count of each), by campaign or by attackers with an analyst note, or type an IP, a country, an ISP, a rule, a tag, or the number or name of a network (``AS64502``). Sort, and export the listed attackers as a **STIX 2.1** bundle (see :ref:`stix-export`). The page loads the 2,000 highest scores of the scope and says so when there are more.
 
@@ -151,14 +151,14 @@ Attacker Profile
 
 |
 
-``/attackers/<ip>`` gathers everything known about one source, in four tabs: **Overview**, **Shell sessions**, **Events** and **Indicators**. The header shows the verdict, origin, network operator, first and last activity and, when the IP belongs to one, its campaign. Click the network to list its other attackers.
+``/attackers/<ip>`` gathers everything known about one source, in four tabs: **Overview**, **Shell sessions**, **Events** and **Indicators**. The header shows the verdict, origin, network operator, first and last activity and, when the IP belongs to one, its campaign. Click the network to list its other attackers. The page is refreshed every minute.
 
 The page of a :ref:`trusted address <trusted-ips>` shows the entry of the list that covers it and how to remove it, instead of the verdict and the alerts.
 
 - **Why this verdict**: the rules that matched, with their contribution to the score, and the campaign boost when it applies.
 - **Activity timeline** and **latest events**.
 - **Alerts** raised by the attacker, with their triage state.
-- **Analyst note**: free text shared with the team. Inspektor reads it when it investigates the IP.
+- **Analyst note**: free text shared with the team. A refresh shows the note saved by a teammate, but never replaces the text you are writing. Inspektor reads the note when it investigates the IP.
 - External lookups (each one sends the IP to a third-party site and says so).
 
 .. image:: session-replay.png
@@ -167,7 +167,7 @@ The page of a :ref:`trusted address <trusted-ips>` shows the entry of the list t
 
 |
 
-- **Shell sessions**: the commands typed in the SSH, Telnet and CVE honeypots, one session per protocol with each visit dated, tagged (recon, download, persistence, evasion…) and replayable in accelerated time, keeping the rhythm of the session.
+- **Shell sessions**: the commands sent to the SSH, Telnet and CVE honeypots (see :ref:`command-recording`), one session per protocol with each visit dated, tagged (recon, download, persistence, evasion…) and replayable in accelerated time, keeping the rhythm of the session.
 - **Indicators extracted**: URLs, domains and IPs found in the commands, defanged when copied.
 - **Credentials tried**: usernames, passwords and pairs, with the pairs that a decoy accepted, then the **other activity** (HTTP, FTP, Modbus, MQTT). Click a value to search for it. See :ref:`password-capture`.
 
@@ -184,7 +184,7 @@ Campaigns
 
 |
 
-The **Campaigns** page lists the groups of attackers that the manager linked automatically (see :ref:`campaigns`): name, members and their top score, kill-chain stage (reconnaissance, access, execution, payload delivery), origin, protocols and last activity. Filter by name, ``#id``, evidence, rule, country, protocol or sensor, and sort by last activity, size, score or new members. A second filter keeps the campaigns that are new or active, have new members, have an attribution, or are dormant. The header shows when the clustering last ran.
+The **Campaigns** page lists the groups of attackers that the manager linked automatically (see :ref:`campaigns`): name, members and their top score, kill-chain stage (reconnaissance, access, execution, payload delivery), origin, protocols and last activity. Filter by name, ``#id``, evidence, rule, country, protocol or sensor, and sort by last activity, size, score or new members. A second filter keeps the campaigns that are new or active, have new members, have an attribution, or are dormant. The header shows when the clustering last ran. The list and the page of a campaign are refreshed every minute.
 
 Tags mark what stands out: the attribution (``ARTEX`` or ``Agentic tradecraft``), a new or dormant campaign, the number of members that joined in the last 24 hours, and loose links.
 

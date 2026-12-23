@@ -61,7 +61,7 @@ Each rule is a YAML file under ``rules/`` (one file per rule, named ``MLSxxx.yml
    * - ``severity``
      - One of ``low``, ``medium``, ``high``, ``critical``. Drives UI styling and filtering.
    * - ``enabled``
-     - Boolean; disabled rules are loaded but never evaluated.
+     - Boolean; disabled rules are loaded but never evaluated. ``no``, ``off`` and quoted values (``"false"``) work too.
    * - ``schedule``
      - Cron expression controlling how often the rule is re-evaluated by ``rule_engine.py``. Sunday is ``0`` or ``7``.
    * - ``lookback``
@@ -77,10 +77,12 @@ Each rule is a YAML file under ``rules/`` (one file per rule, named ``MLSxxx.yml
    * - ``tags`` / ``mitre``
      - Free-form tags and MITRE ATT&CK technique IDs for classification.
 
+Only ``id`` and ``mql`` are required. A missing or invalid ``severity``, ``lookback``, ``threshold`` or ``score`` is replaced by its default (``medium``, ``5m``, ``1`` and ``10``). ``lookback`` is limited to 3650 days and ``score`` to 100.
+
 Built-in Rules
 --------------
 
-Twenty-three rules ship with v2.12:
+Twenty-three rules ship with v2.13:
 
 .. list-table::
    :header-rows: 1
@@ -221,7 +223,7 @@ How Scoring Works
 
    - **Missed runs are caught up**: after an interruption, the engine evaluates everything received since the last run of the rule, up to 24 hours back.
    - **Late events count**: events pushed late by a sensor (after a network outage, for example) are evaluated when they arrive.
-   - A run evaluates at most 50,000 events, the newest first.
+   - **A flood does not hide the rest**: a run reads the 50,000 newest events. When there are more, each rule reads only the events that match its own query, up to 50,000 per rule, so a flood on one protocol does not hide a login on another.
 3. Every group with at least ``threshold`` matches within one ``lookback`` window produces an **alert** in MongoDB (``alerts`` collection) carrying ``rule_id``, ``severity``, ``score``, ``ip``, time range and matching log references. Evaluating the same events again never creates a duplicate and keeps the triage status of the alert.
 4. ``threatIntel.py`` aggregates alerts (rolling 90-day window) per IP into the ``threats`` collection. Each matching rule contributes
 
@@ -381,8 +383,32 @@ To add a new detection:
 
 1. Drop a new ``MLSxxx.yml`` under ``rules/`` with a unique ``id``.
 2. Pick an appropriate ``severity``, ``score``, ``threshold`` and ``lookback``.
-3. Express the matching condition as an ``mql`` query.
-4. Check the query in the dashboard search first. The rule engine loads ``rules/`` at every run, so the new rule is evaluated within a minute, without restarting anything. A rule with an invalid ``mql`` query or ``schedule`` is skipped, with a message in the output of ``threatIntel.py``; the other rules keep running. Contributions are welcome: see :doc:`contributing`.
+3. Express the matching condition as an ``mql`` query, and check it in the dashboard search first.
+4. Save the file. The rule engine loads ``rules/`` at every run, so the new rule is evaluated within a minute, without restarting anything.
+5. Open *Alerts › Detection rules* and make sure that the rule is not marked *Not evaluated*.
+
+A rule that cannot run is skipped and the other rules keep running. The catalog marks it *Not evaluated* and says why, and so does the output of ``threatIntel.py``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Reason
+     - Fix
+   * - ``unreadable file``
+     - The YAML is invalid, or the file is not UTF-8 text or cannot be opened. The message gives the line when it is known
+   * - ``missing or invalid id``
+     - Use 2 to 64 letters, digits, ``-`` or ``_``, starting with a letter or a digit
+   * - ``another rule already has this id``
+     - Give the rule its own ``id``. The first file, in alphabetical order, keeps it
+   * - ``missing mql``, ``incomplete mql``
+     - Write the query, or complete it: a term is missing after ``AND``, ``OR`` or ``NOT``, or a parenthesis is not closed. The dashboard search accepts such a query and ignores what is missing, but a rule written that way would match more events than intended
+   * - ``invalid mql``
+     - The query is nested too deeply (more than 40 levels)
+   * - ``invalid schedule``
+     - Write a cron expression with five fields, such as ``*/5 * * * *``
+
+Contributions are welcome: see :doc:`contributing`.
 
 .. tip::
 

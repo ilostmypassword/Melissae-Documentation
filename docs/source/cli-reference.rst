@@ -7,12 +7,14 @@ Both CLIs use an interactive console. Enter the directory and run the script.
 
    Run ``status`` first to verify which containers are up before issuing ``start`` or ``stop`` commands.
 
-The **manager** commands also work without opening the console, for scripts and quick checks. The exit code is ``0`` when the command succeeds:
+The commands of both CLIs also work without opening the console, for scripts and quick checks. The exit code is ``0`` when the command succeeds, and another value when it fails (service that does not stop, database down, unknown command…):
 
 .. code-block:: bash
 
    ./melissae-manager.sh sensors
    ./melissae-manager.sh trusted add 192.0.2.10 Weekly vulnerability scan
+   ./melissae-sensor.sh status
+   ./melissae-sensor.sh restart ssh
 
 Manager CLI
 -----------
@@ -60,13 +62,13 @@ Manager CLI
      - List registered sensors with their health status
    * -
      - ``sensor-exec <name> <action> [mod]``
-     - Remote control of a sensor over mTLS. ``<action>`` is one of ``start``, ``stop``, ``restart``, ``status``. ``[mod]`` is a module name (``ssh``, ``ftp``, ``http``, ``modbus``, ``mqtt``, ``telnet``, ``cve-2026-24061``, ``cve-2021-41773``) or ``all`` (default). The command waits up to 100 seconds for the answer and only acts on honeypot containers
+     - Remote control of a sensor over mTLS. ``<action>`` is one of ``start``, ``stop``, ``restart``, ``status``. ``[mod]`` is a module name (``ssh``, ``ftp``, ``http``, ``modbus``, ``mqtt``, ``telnet``, ``cve-2026-24061``, ``cve-2021-41773``) or ``all`` (default). The command waits up to 100 seconds for the answer, only acts on honeypot containers, and ends with an error when the action fails on the sensor
    * -
      - ``revoke <name>``
-     - Revoke the sensor certificate (CRL) and unregister the sensor, after a confirmation (type ``yes``)
+     - Revoke the sensor certificate (CRL) and unregister the sensor, after a confirmation (type ``yes``). It refuses the certificate of the manager itself: replace that one with ``certs renew manager``
    * -
      - ``sensor-logs <name> [n]``
-     - Show the latest events from a specific sensor
+     - Show the latest events from a specific sensor (``n`` from 1 to 999999)
    * - **Certificates**
      - ``certs list``
      - List all issued certificates with expiry
@@ -87,7 +89,7 @@ Manager CLI
      - Show top threat IPs with scores
    * -
      - ``events [count]``
-     - Show recent events (default: 20)
+     - Show recent events (default: 20, from 1 to 999999)
    * -
      - ``campaigns [rebuild]``
      - List the latest attacker campaigns with their size, stage and last activity, and when the clustering last ran. ``rebuild`` runs the clustering now instead of waiting for the next run (see :ref:`campaigns`)
@@ -159,13 +161,13 @@ Sensor CLI
      - Show all containers + daemon status
    * -
      - ``start [module|all]``
-     - Apply the egress firewall, start the honeypots and the sensor daemon. Ends with an error when a service fails to start
+     - Apply the egress firewall, start the honeypots and the sensor daemon. Ends with an error when a service or the daemon fails to start
    * -
      - ``stop [module|all]``
-     - Stop modules
+     - Stop modules. ``all`` (default) also stops the daemon. Ends with an error when a service does not stop
    * -
-     - ``restart``
-     - Restart all services
+     - ``restart [module|all]``
+     - Restart one module, or everything (default)
    * -
      - ``build``
      - Rebuild the honeypot images without cache. ``start`` also rebuilds them when the code changed since the last build
@@ -180,7 +182,7 @@ Sensor CLI
      - Enable a module (warns when its port conflicts with another enabled module)
    * -
      - ``disable <module>``
-     - Disable a module
+     - Disable a module. When it is still running, it warns that its events are no longer collected: run ``stop <module>``
    * -
      - ``persona [show|rotate]``
      - Show the decoy identity of this sensor (accounts, hostname, web page, FTP passive ports, logs location), or draw a new one (then run ``restart``). See :ref:`sensor-persona`

@@ -71,4 +71,4 @@ Project Structure
    ├── SECURITY.md
    └── README.md
 
-Created at runtime on a sensor (not in the repository): ``sensor/config/config.yml``, ``sensor/certs/`` (sensor certificate and key), ``sensor/.env`` (the persona, mode 600), ``sensor/persona/web/`` (the page served by the web module), ``sensor/logs`` (a link to the persona's ``LOGS_ROOT``, which holds the raw honeypot logs: one folder per module, ``telnetd/`` and ``httpd/`` for the CVE decoys) and ``sensor/data/`` (SQLite buffer and parser state).
+Created at runtime on a sensor (not in the repository): ``sensor/config/config.yml``, ``sensor/certs/`` (sensor certificate and key), ``sensor/.env`` (the persona, mode 600), ``sensor/persona/web/`` (the page served by the web module), ``sensor/logs`` (a link to the persona's ``LOGS_ROOT``, which holds the raw honeypot logs: one folder per module, ``telnetd/`` and ``httpd/`` for the CVE decoys) and ``sensor/data/`` (SQLite buffer, parser state, and any damaged buffer that was set aside).

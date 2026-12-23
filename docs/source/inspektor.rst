@@ -50,7 +50,8 @@ reaches it exclusively through the manager API proxy under ``/api/inspektor/*``.
    * - ``POST /api/inspektor/generate``
      - Trigger a fresh on-demand briefing, store it, and return the Markdown.
    * - ``POST /api/inspektor/chat``
-     - Send a conversational turn ``{message, history}`` and receive ``{reply}``.
+     - Send a conversational turn ``{message, history}`` and receive ``{reply}``. The last
+       20 messages of ``history`` are used, cut to 8,000 characters each.
 
 When Inspektor is disabled or unreachable, these proxy routes return a clean
 ``503`` so the dashboard degrades gracefully. The check never blocks the API:
@@ -320,7 +321,8 @@ as soon as Inspektor is ready. **Check again** forces an immediate check.
   leave the page while it thinks and you will be notified when it answers. Every
   reply ships with a collapsible **Thinking** panel that lists each reasoning
   step, the tool that was called, its input arguments and the (truncated) output
-  Inspektor observed, so its conclusions remain fully auditable.
+  Inspektor observed, so its conclusions remain fully auditable. Inspektor remembers the
+  last 20 messages of the conversation: in a long one, repeat what matters.
 - **Generate report** — produce a full threat briefing over the whole honeypot
   network, **exportable to PDF**. The briefing always has the same sections
   (posture, key findings, top attackers, campaigns, untracked activity,
