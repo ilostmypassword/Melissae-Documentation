@@ -343,7 +343,9 @@ It takes no parameter. It returns the fields of ``/threats``, plus what the atta
      "http": {"paths": [], "user_agents": []},
      "ftp_files": [],
      "modbus_writes": 0,
-     "mqtt": []
+     "mqtt": [],
+     "agent_clues": [],
+     "bait": []
    }
 
 .. list-table::
@@ -357,7 +359,7 @@ It takes no parameter. It returns the fields of ``/threats``, plus what the atta
    * - ``total_events``
      - Number of events still kept in the logs
    * - ``sessions``
-     - One entry per shell protocol. ``visits`` is the number of separate visits and ``commands`` the number of commands typed
+     - One entry per protocol with a shell, plus ``mcp``. ``visits`` is the number of separate visits and ``commands`` the number of commands typed, or of tools called over MCP
    * - ``credentials``
      - Usernames tried, and whether one of the attempts succeeded. Passwords are only visible in the dashboard
    * - ``iocs``
@@ -366,6 +368,10 @@ It takes no parameter. It returns the fields of ``/threats``, plus what the atta
      - Most frequent HTTP paths and user agents, FTP file operations and MQTT topics, each with a ``count``
    * - ``modbus_writes``
      - Number of write attempts on the Modbus decoy
+   * - ``agent_clues``
+     - Clues that the client is an AI agent, each with a ``label``, the ``evidence`` and ``first_seen``. They prove nothing on their own and do not change the score (see :ref:`agent-clues`)
+   * - ``bait``
+     - Use of the :ref:`bait account <bait-account>`: ``user``, ``read_at`` and ``used_at`` (``null`` when it did not happen), and the ``protocols`` it was used on. The password is only visible in the dashboard
 
 ``credentials``, ``http``, ``ftp_files``, ``modbus_writes`` and ``mqtt`` cover the 5,000 most recent events of the attacker.
 

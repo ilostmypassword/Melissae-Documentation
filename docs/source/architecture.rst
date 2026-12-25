@@ -47,7 +47,7 @@ Communication
 
 **Push model**: Sensors parse logs locally, buffer them in SQLite and push batches (up to 500 entries or 3 MB) to the manager every 10 seconds (configurable). If the manager is unreachable, the sensor keeps reading the logs of the honeypots, stores the events in the local buffer and retries less and less often, up to every 5 minutes. If the manager refuses a batch, the sensor splits it to isolate the invalid event, drops only that one and records it in its own log. If the manager refuses the **certificate** of the sensor (expired or revoked), nothing is dropped: the logs wait in the buffer until the certificate is replaced (see :ref:`certificate-refused`). If the buffer file is damaged (by a power cut, for example), the sensor sets it aside as ``buffer.db.damaged-<time>`` and starts a new one: the events that were waiting in it are not sent, the next ones are.
 
-**Pull model**: The manager polls each sensor's health endpoint every minute and collects container states, buffer occupancy, uptime and the state of the egress firewall. Up to 16 sensors are polled in parallel, so an unreachable sensor does not delay the others. A sensor can be compromised, so its report is not trusted: it is limited to 256 KB, it must be complete within 10 seconds, redirects are not followed, and every field is checked before it is stored.
+**Pull model**: The manager polls each sensor's health endpoint every minute and collects container states, buffer occupancy, uptime and the state of the egress firewall. Up to 16 sensors are polled in parallel, so an unreachable sensor does not delay the others. A sensor can be compromised, so its report is not trusted: it is limited to 256 KB, it must be complete within 10 seconds, redirects are not followed, every field is checked before it is stored, and a report sent under the name of another sensor is refused.
 
 PKI & mTLS
 ----------
@@ -61,7 +61,7 @@ Melissae includes an embedded PKI (no external tools required):
 - **Private keys**: the manager deletes its copy of a sensor's private key once it is delivered, or 15 minutes after ``enroll`` when it was never requested.
 - **Revocation**: ``revoke`` adds the sensor certificate to the CRL, reloads Nginx so the certificate is refused immediately, and unregisters the sensor.
 
-Nginx terminates mTLS on ``:8443``, validates the client certificate against the CA and the CRL, and passes the certificate CN to the API. The API rejects any batch whose ``sensor_id`` does not match that CN, so a sensor cannot push events in another sensor's name. In the other direction, the sensor only accepts ``/command`` requests from the manager's certificate.
+Nginx terminates mTLS on ``:8443``, validates the client certificate against the CA and the CRL, and passes the certificate CN to the API. The API rejects any batch whose ``sensor_id`` does not match that CN, so a sensor cannot push events in another sensor's name. In the other direction, the sensor only accepts ``/command`` requests from the manager's certificate, and refuses a command meant for a sensor with another name.
 
 Workflow
 --------
@@ -97,7 +97,7 @@ Log Push Sequence
    **Firewall requirements:**
 
    - Manager: open **TCP 443** (dashboard and integration API) to your browser and your tools, and **TCP 8443** (enrollment + ingestion) to the sensors.
-   - Sensors: open **TCP 8444** (health and commands) to the manager only. When the sensor sits behind a cloud firewall (AWS security group, Lightsail…), allow the manager's **public** IP, not its private one. Open the ports of the enabled honeypots (21, 22, 23, 80, 502, 1883, 8080) to the internet, plus the FTP passive range shown by ``persona`` when ``ftp`` is enabled.
+   - Sensors: open **TCP 8444** (health and commands) to the manager only. When the sensor sits behind a cloud firewall (AWS security group, Lightsail…), allow the manager's **public** IP, not its private one. Open the ports of the enabled honeypots (21, 22, 23, 80, 502, 1883, 8000, 8080) to the internet, plus the FTP passive range shown by ``persona`` when ``ftp`` is enabled.
    - MongoDB (``:27017``) and the Flask API (``:5000``) are bound to ``127.0.0.1`` and never exposed.
 
 Rate Limits

@@ -72,7 +72,7 @@ easy to audit and tune:
    prompts/system.md  ──indexes──▶  skills/*.md  ──point to──▶  tool calls
 
 - **System prompt** (``prompts/system.md``) — carries the full Melissae framework
-  context (architecture, data model, scoring and verdicts, the catalog of the 23
+  context (architecture, data model, scoring and verdicts, the catalog of the 29
   detection rules, campaigns), the security rules, the tone and output rules, and a
   compact **skill index**. Answers only use the Markdown the PDF export renders:
   ``##`` and ``###`` headings, flat lists, tables, bold and inline code.
@@ -121,12 +121,17 @@ Inspektor only has **read-only** access to MongoDB. Its tools mirror the same da
 the dashboard consumes: global statistics, a raw-log overview (the ground-truth
 superset of all observed sources, including those not yet scored), threat lists
 and per-IP details (including the analyst note written on the attacker's
-profile, its network operator and its campaign), killchain timelines, recent alerts, log search, sensor
+profile, its network operator, its campaign and the clues that it is an AI
+agent), killchain timelines, recent alerts, log search, sensor
 health and campaigns — plus the ``get_skill`` loader that fetches a skill
 procedure on demand. The eleven tools are ``get_global_stats``, ``list_threats``,
 ``get_threat``, ``get_killchain``, ``get_recent_alerts``, ``search_logs``,
 ``get_sensors``, ``get_log_overview``, ``list_campaigns``, ``get_campaign`` and
 ``get_skill``.
+
+Inspektor can search the :ref:`bait account <bait-account>` and the name declared
+by an MCP client. It reports the clues that an attacker is an AI agent as clues,
+never as proof.
 
 Two things are kept from it, or marked:
 

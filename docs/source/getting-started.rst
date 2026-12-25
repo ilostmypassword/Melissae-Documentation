@@ -69,7 +69,7 @@ The installer performs the following steps:
 
       Public FQDN or IP (e.g. manager.example.com) [192.168.1.10]:
 
-   A client + server certificate is generated with SANs covering the FQDN or IP entered, the detected IP (when different), ``localhost`` and ``127.0.0.1``.
+   Enter an IPv4 address or a hostname, without ``https://`` and without a port: the installer asks again otherwise. A client + server certificate is generated with SANs covering the FQDN or IP entered, the detected IP (when different), ``localhost`` and ``127.0.0.1``.
 
 4. **Dashboard credentials**: prompts for a username (default: ``melissae``) and a password, saved to ``dashboard/conf/htpasswd`` with bcrypt. The password is read from stdin and never appears on the command line.
 
@@ -128,7 +128,7 @@ Step 1: Generate the token (manager)
 
 This command:
 
-- validates the sensor name (letters, digits, hyphens and underscores only);
+- validates the sensor name (letters, digits, hyphens and underscores only) and its host (IPv4 address or hostname);
 - generates a client + server certificate for the sensor (SANs: sensor host, ``localhost``, ``127.0.0.1``);
 - creates a one-time enrollment token (64 hex characters, **10-minute TTL**);
 - registers the sensor in MongoDB with the ``pending`` status.
@@ -235,6 +235,9 @@ The sensor installer performs the following steps:
         cve-2025-55182:
           enabled: false
           log_path: "nextjs/access.log"
+        mcp:
+          enabled: false
+          log_path: "mcp/access.log"
 
    No module is enabled on a new sensor: you choose them in the next step. When you run ``install`` again on a sensor, its enabled modules stay enabled. ``expected_cn`` is the CN of the manager certificate: the sensor only accepts remote commands from it.
 
@@ -258,12 +261,17 @@ No module is enabled on a new sensor. Enable the ones you want before starting i
 
    sensor:my-sensor [0 active] > list                         # Available modules and their state
    sensor:my-sensor [0 active] > enable ssh ftp telnet http   # Enable several modules at once
+   sensor:my-sensor [0 active] > enable mcp                   # Fake MCP server for AI agents
    sensor:my-sensor [0 active] > enable cve-2021-41773        # Enable a CVE decoy
    sensor:my-sensor [0 active] > disable ftp                  # Disable a module
 
 .. warning::
 
-   Modules that bind the same host port cannot run together: ``telnet`` and ``cve-2026-24061`` both use port 23, ``http`` and ``cve-2025-55182`` both use port 80. ``enable`` warns about the conflict and ``start`` refuses to run until one of them is disabled.
+   Modules that bind the same host port cannot run together: ``telnet`` and ``cve-2026-24061`` both use port 23, ``http`` and ``cve-2025-55182`` both use port 80. ``enable`` warns about the conflict and ``start`` refuses to run until one of them is disabled. A module that you disable keeps running, and keeps its port, until you run ``stop <module>``.
+
+.. tip::
+
+   Enable ``ssh`` or ``telnet`` next to ``mcp``: the MCP decoy gives away an account that only these two accept (see :ref:`bait-account`).
 
 .. warning::
 
@@ -350,6 +358,7 @@ Run the poller by hand on the manager to see the exact error:
 - ``timed out``: a firewall drops the traffic.
 - ``Connection refused``: the path is open but the sensor daemon is stopped; run ``start`` on the sensor.
 - ``health report too slow``: the sensor accepted the connection but did not finish its answer within 10 seconds; check its load and the network.
+- ``this address belongs to another sensor: <name>``: the machine was enrolled again under another name. Remove the name that is no longer used with ``revoke``. If both sensors exist, one of them was enrolled with the wrong address: enroll it again with its own.
 
 On the sensor, ``test-connection`` checks the mTLS channel to the manager and ``daemon-log`` shows the daemon's own log.
 
@@ -361,7 +370,7 @@ Troubleshooting a refused certificate
 A sensor certificate is valid for one year. Once it has expired or been revoked, ``test-connection`` says *Certificate refused by the manager* and the events wait in the sensor's buffer. Nothing is lost as long as the buffer is not full (512 MB).
 
 1. On the manager, run ``certs list`` to see the expiry dates, then ``certs renew <sensor-name>``. If the certificate was revoked, run ``enroll <sensor-name> <host>`` instead.
-2. On the sensor, paste the ``install`` line that was printed. The waiting events are then sent.
+2. On the sensor, paste the ``install`` line that was printed. The daemon restarts with the new certificate, and the waiting events are then sent.
 
 Next Steps
 ----------
@@ -372,18 +381,33 @@ Once the first sensor is healthy, these options are worth a minute. Each one is 
 - ``webhook set``: receive the alerts in Discord, Slack or any JSON endpoint (see :doc:`notifications`).
 - ``tokens create <name>``: give another tool read-only access to the attackers and campaigns (see :doc:`api`).
 
-.. _upgrading-to-2-14:
+.. _upgrading-to-2-15:
 
-Upgrading to 2.14
+Upgrading to 2.15
 -----------------
 
-v2.14 updates in place from v2.10 and later:
+v2.15 updates in place from v2.10 and later:
 
 1. On the manager, run ``update`` and accept the restart.
 2. On every sensor, run ``update`` and accept the restart. The images of the decoys are rebuilt, some of them from the sources of the distribution: allow several minutes per sensor, and make sure it has Internet access. The decoys are stopped during the build. The persona, the logs and the buffer are kept.
 3. Leave each console (``exit``) and open it again: the one that ran ``update`` still has the old commands.
 
-Update the manager **before** the sensors. There is nothing to migrate and the sensors do not need to be enrolled again. If you come from an older version than v2.13, read the sections below too: the passwords tried by attackers, for example, are recorded since v2.12. Know what changes:
+Update the manager **before** the sensors. There is nothing to migrate and the sensors do not need to be enrolled again. If you come from an older version than v2.14, read the sections below too: the passwords tried by attackers, for example, are recorded since v2.12. Know what changes:
+
+- **Your enabled modules do not change.** The new decoy stays off until you enable it.
+- **New decoy**: to use the MCP server, open port 8000 in the sensor's firewall, then run ``enable mcp`` and ``start mcp`` once the console is open again. Enable ``ssh`` or ``telnet`` on the same sensor too, otherwise the bait account cannot be used (see :ref:`mcp-decoy`).
+- **Bait account**: each sensor draws its own the first time the new console starts the modules. Run ``persona`` to see it.
+- **Four new rules** (MLS026 to MLS029) apply to the events received from now on. MLS029 looks for AI tool configuration files in web requests, so it can raise alerts even without the MCP decoy.
+- **MLS005** now counts the requests for ``.json``, ``.jsp`` and ``.jsf`` paths. It used to ignore them as static files, so a few more web scans are reported.
+- **Attacker profile**: the *Shell sessions* tab is now called *Sessions*, because it also shows the MCP tool calls.
+- **Manager installed as root**, or by a user whose id is not 1000: run ``restart`` once in the new console before the next ``enroll``. It gives the API access to the keys that it delivers to the sensors.
+
+.. _upgrading-to-2-14:
+
+Upgrading to 2.14
+-----------------
+
+These are the changes of v2.14, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-15`, which bring you to the current version directly. Know what changes:
 
 - **Your enabled modules do not change.** Only a new sensor starts without any module.
 - **New decoy**: to use React2Shell, run ``enable cve-2025-55182`` then ``start cve-2025-55182`` once the console is open again. It uses port 80, like ``http``: on a sensor that runs ``http``, first run ``stop http`` and ``disable http``.
@@ -395,7 +419,7 @@ Update the manager **before** the sensors. There is nothing to migrate and the s
 Upgrading to 2.13
 -----------------
 
-These are the changes of v2.13, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-14`, which bring you to the current version directly. Know what changes:
+These are the changes of v2.13, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-15`, which bring you to the current version directly. Know what changes:
 
 - **More commands are recorded** by the SSH, Telnet and CVE-2026-24061 decoys: those sent without a terminal (``ssh host 'command'``), scripts sent to the shell, what follows ``sh``, repeated commands, and the one still running when the session ends (see :ref:`command-recording`). Expect more MLS009 and MLS015 alerts, and higher scores for some attackers.
 - **More Telnet attempts are recorded**: the decoys close the connection after one failed login, so that brute-force tools send every password of their list. Up to v2.12.1, the decoys missed most of the passwords tried by tools such as hydra.
@@ -409,7 +433,7 @@ These are the changes of v2.13, if you come from an older version. Follow the st
 Upgrading to 2.12
 -----------------
 
-These are the changes of v2.12, if you come from v2.10 or v2.11. Follow the steps of :ref:`upgrading-to-2-14`, which bring you to the current version directly. Know what changes:
+These are the changes of v2.12, if you come from v2.10 or v2.11. Follow the steps of :ref:`upgrading-to-2-15`, which bring you to the current version directly. Know what changes:
 
 - **Passwords are recorded** by the SSH, Telnet and FTP decoys, as soon as a sensor is updated. To keep only the usernames, add ``RECORD_PASSWORDS=no`` to ``sensor/.env`` before the ``update`` (see :ref:`password-capture`).
 - **Campaigns** can now link attackers that try the same rare username and password pair, so new campaigns can appear.
@@ -424,7 +448,7 @@ These are the changes of v2.12, if you come from v2.10 or v2.11. Follow the step
 Upgrading to 2.11
 -----------------
 
-These are the changes of v2.11, if you come from v2.10. The steps are those of :ref:`upgrading-to-2-14`, which brings you to the current version directly:
+These are the changes of v2.11, if you come from v2.10. The steps are those of :ref:`upgrading-to-2-15`, which brings you to the current version directly:
 
 1. On the manager, run ``update`` and accept the restart.
 2. On every sensor, run ``update`` and accept the restart. The decoys are created again with their new memory, process and log limits (see :ref:`decoy-limits`). The persona, the logs and the buffer are kept.
@@ -442,7 +466,7 @@ There is nothing to migrate and the sensors do not need to be enrolled again. Kn
 Upgrading to 2.10
 -----------------
 
-v2.10 and later update in place from v2.9. These steps bring you to the current version directly; read :ref:`upgrading-to-2-11`, :ref:`upgrading-to-2-12`, :ref:`upgrading-to-2-13` and :ref:`upgrading-to-2-14` too for what they change.
+v2.10 and later update in place from v2.9. These steps bring you to the current version directly; read :ref:`upgrading-to-2-11`, :ref:`upgrading-to-2-12`, :ref:`upgrading-to-2-13`, :ref:`upgrading-to-2-14` and :ref:`upgrading-to-2-15` too for what they change.
 
 1. On the manager, run ``update``. On the next rule engine run (within a minute), a one-time migration cleans up the CVE-2026-24061 history: failed logins on the decoy lose their ``cve`` field and the MLS001 alerts they raised are deleted, then the verdicts are recalculated. Attackers that only brute forced the decoy keep their other detections (MLS013 for a Telnet brute force).
 2. On every sensor, **leave the console**, pull the code, and start the new console before updating. The v2.9 console cannot build the new images because the sensor has no persona yet:

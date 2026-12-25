@@ -22,6 +22,7 @@ Project Structure
    │   │   ├── rule_engine.py            # YAML rule evaluator
    │   │   ├── mql.py                    # Melissae Query Language parser
    │   │   ├── ip_stats.py               # Per-IP statistics
+   │   │   ├── agent_clues.py            # Clues that a client is an AI agent
    │   │   ├── health_poller.py          # Sensor health polling
    │   │   ├── purgeLogs.py              # Deletes the logs older than the retention
    │   │   ├── webhook.py                # Notifications (Discord, Slack, JSON)
@@ -59,17 +60,19 @@ Project Structure
    │   ├── modbus/                       # Modbus/ICS honeypot
    │   ├── mqtt/                         # MQTT honeypot (configuration only)
    │   ├── telnet/                       # Telnet honeypot
+   │   ├── mcp/                          # MCP honeypot (fake tool server for AI agents)
+   │   ├── shared/                       # HTTP server shared by the MCP and React2Shell decoys
    │   ├── logins/                       # Records the login attempts (SSH, Telnet, FTP)
    │   ├── shell/                        # Command logging shared by the shell honeypots
    │   └── cve/                          # CVE decoys
    │       ├── CVE-2026-24061/           # Telnet authentication bypass
    │       ├── CVE-2021-41773/           # Apache path traversal + CGI command execution
    │       └── CVE-2025-55182/           # React2Shell (Next.js decoy)
-   ├── rules/                            # YAML detection rules (MLS001 … MLS025)
+   ├── rules/                            # YAML detection rules (MLS001 … MLS029)
    ├── tests/                            # Automated tests, sample logs and rule events (run.sh)
    ├── docs/                             # Logo and screenshots of the README
    ├── CONTRIBUTING.md
    ├── SECURITY.md
    └── README.md
 
-Created at runtime on a sensor (not in the repository): ``sensor/config/config.yml``, ``sensor/certs/`` (sensor certificate and key), ``sensor/.env`` (the persona, mode 600), ``sensor/persona/web/`` (the page served by the web module), ``sensor/logs`` (a link to the persona's ``LOGS_ROOT``, which holds the raw honeypot logs: one folder per module, ``telnetd/`` and ``httpd/`` for the CVE decoys) and ``sensor/data/`` (SQLite buffer, parser state, and any damaged buffer that was set aside).
+Created at runtime on a sensor (not in the repository): ``sensor/config/config.yml``, ``sensor/certs/`` (sensor certificate and key), ``sensor/.env`` (the persona, mode 600), ``sensor/persona/web/`` (the page served by the web module), ``sensor/logs`` (a link to the persona's ``LOGS_ROOT``, which holds the raw honeypot logs: one folder per module, ``telnetd/``, ``httpd/`` and ``nextjs/`` for the CVE decoys) and ``sensor/data/`` (SQLite buffer, parser state, and any damaged buffer that was set aside).

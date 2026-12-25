@@ -38,7 +38,7 @@ Manager CLI
      - Description
    * - **Core**
      - ``status``
-     - Show manager services status
+     - Show manager services status, including the stopped ones
    * -
      - ``start``
      - Start manager services
@@ -56,13 +56,13 @@ Manager CLI
      - Stop services, ``git pull --ff-only``, rebuild containers without cache, then prompt to restart
    * - **Sensors**
      - ``enroll <name> <host>``
-     - Generate a one-time enrollment token for a new sensor and print the ``install`` line to run on it (URL, token and manager pin). For a sensor that is already enrolled, it asks for a confirmation, then revokes the old certificate
+     - Generate a one-time enrollment token for a new sensor (``<host>`` is its IPv4 address or hostname) and print the ``install`` line to run on it (URL, token and manager pin). For a sensor that is already enrolled, it asks for a confirmation, then revokes the old certificate
    * -
      - ``sensors``
      - List registered sensors with their health status
    * -
      - ``sensor-exec <name> <action> [mod]``
-     - Remote control of a sensor over mTLS. ``<action>`` is one of ``start``, ``stop``, ``restart``, ``status``. ``[mod]`` is a module name (``ssh``, ``ftp``, ``http``, ``modbus``, ``mqtt``, ``telnet``, ``cve-2026-24061``, ``cve-2021-41773``, ``cve-2025-55182``) or ``all`` (default). The command waits up to 100 seconds for the answer, only acts on honeypot containers, and ends with an error when the action fails on the sensor
+     - Remote control of a sensor over mTLS. ``<action>`` is one of ``start``, ``stop``, ``restart``, ``status``. ``[mod]`` is a module name (``ssh``, ``ftp``, ``http``, ``modbus``, ``mqtt``, ``telnet``, ``cve-2026-24061``, ``cve-2021-41773``, ``cve-2025-55182``, ``mcp``) or ``all`` (default). With ``start`` and ``restart``, ``all`` leaves the disabled modules stopped, and naming a disabled module shows a warning: its events are not collected. A sensor refuses a command meant for another name. The command waits up to 100 seconds for the answer, only acts on honeypot containers, and ends with an error when the action fails on the sensor
    * -
      - ``revoke <name>``
      - Revoke the sensor certificate (CRL) and unregister the sensor, after a confirmation (type ``yes``). It refuses the certificate of the manager itself: replace that one with ``certs renew manager``
@@ -158,10 +158,10 @@ Sensor CLI
      - Description
    * - **Core**
      - ``status``
-     - Show all containers + daemon status
+     - Show all containers, the enabled modules that stopped, and the daemon status
    * -
      - ``start [module|all]``
-     - Apply the egress firewall, start the honeypots and the sensor daemon. Ends with an error when a service or the daemon fails to start
+     - Apply the egress firewall, start the honeypots and the sensor daemon. Ends with an error when a service or the daemon fails to start, or when a disabled module still holds a port that is needed (run ``stop <module>``). ``start mcp`` also updates ``ssh`` and ``telnet`` when they run, so that they accept the bait account
    * -
      - ``stop [module|all]``
      - Stop modules. ``all`` (default) also stops the daemon. Ends with an error when a service does not stop
@@ -179,13 +179,13 @@ Sensor CLI
      - List available modules with their state
    * -
      - ``enable <module>...``
-     - Enable one or more modules, for example ``enable ssh ftp telnet``. Warns when two enabled modules use the same port. When one of the names is unknown, nothing is changed. No module is enabled on a new sensor
+     - Enable one or more modules, for example ``enable ssh ftp telnet``. Warns when two enabled modules use the same port, or when ``mcp`` is enabled without ``ssh`` or ``telnet``. When one of the names is unknown, nothing is changed. No module is enabled on a new sensor
    * -
      - ``disable <module>...``
      - Disable one or more modules. For each one that is still running, it warns that its events are no longer collected: run ``stop <module>``
    * -
      - ``persona [show|rotate]``
-     - Show the decoy identity of this sensor (accounts, hostname, web page, FTP passive ports, logs location), or draw a new one (then run ``restart``). See :ref:`sensor-persona`
+     - Show the decoy identity of this sensor (accounts, hostname, web page, FTP passive ports, logs location), or draw a new one (then run ``restart``). The bait account and the logs location are kept. See :ref:`sensor-persona`
    * - **Monitoring**
      - ``buffer``
      - Show the SQLite buffer status (pending events, size)
@@ -200,7 +200,7 @@ Sensor CLI
      - Show the sensor daemon log
    * - **Management**
      - ``install <url> <token> <pin>``
-     - Install the sensor and enroll it with the manager (copy the line printed by ``enroll``)
+     - Install the sensor and enroll it with the manager (copy the line printed by ``enroll``). On a sensor that is already installed, the daemon restarts with the new certificate
    * -
      - ``firewall [status|apply]``
      - Show or re-apply the egress firewall of the shell honeypots

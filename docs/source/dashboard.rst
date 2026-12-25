@@ -89,7 +89,7 @@ Keyboard shortcuts (press ``?`` to display them):
 
 |
 
-The **Detection rules** tab lists the 25 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`). A rule that cannot run is marked *Not evaluated*: expand it to read why and which file to fix.
+The **Detection rules** tab lists the 29 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`). A rule that cannot run is marked *Not evaluated*: expand it to read why and which file to fix.
 
 Sensors
 -------
@@ -151,27 +151,55 @@ Attacker Profile
 
 |
 
-``/attackers/<ip>`` gathers everything known about one source, in four tabs: **Overview**, **Shell sessions**, **Events** and **Indicators**. The header shows the verdict, origin, network operator, first and last activity and, when the IP belongs to one, its campaign. Click the network to list its other attackers. The page is refreshed every minute.
+``/attackers/<ip>`` gathers everything known about one source, in four tabs: **Overview**, **Sessions**, **Events** and **Indicators**. The header shows the verdict, origin, network operator, first and last activity and, when the IP belongs to one, its campaign. Click the network to list its other attackers. The page is refreshed every minute.
 
 The page of a :ref:`trusted address <trusted-ips>` shows the entry of the list that covers it and how to remove it, instead of the verdict and the alerts.
 
 - **Why this verdict**: the rules that matched, with their contribution to the score, and the campaign boost when it applies.
 - **Activity timeline** and **latest events**.
 - **Alerts** raised by the attacker, with their triage state.
+- **Bait account**: when the attacker read the :ref:`bait account <bait-account>` of the MCP decoy, and when and where it was used. Click it to find every address that read or used it. When the attacker used it without reading it, the panel says that another address probably passed it on.
+- **AI agent clues**: what suggests that the client is an AI agent. See :ref:`agent-clues`.
 - **Analyst note**: free text shared with the team. A refresh shows the note saved by a teammate, but never replaces the text you are writing. Inspektor reads the note when it investigates the IP.
 - External lookups (each one sends the IP to a third-party site and says so).
 
 .. image:: session-replay.png
-   :alt: Shell session replay
+   :alt: Session replay
    :align: center
 
 |
 
-- **Shell sessions**: the commands sent to the SSH, Telnet and CVE honeypots (see :ref:`command-recording`), one session per protocol with each visit dated, tagged (recon, download, persistence, evasion…) and replayable in accelerated time, keeping the rhythm of the session.
+- **Sessions**: the commands sent to the SSH, Telnet and CVE honeypots (see :ref:`command-recording`) and the tools called on the MCP decoy, one session per protocol with each visit dated, tagged (recon, download, persistence, evasion…) and replayable in accelerated time, keeping the rhythm of the session.
 - **Indicators extracted**: URLs, domains and IPs found in the commands, defanged when copied.
 - **Credentials tried**: usernames, passwords and pairs, with the pairs that a decoy accepted, then the **other activity** (HTTP, FTP, Modbus, MQTT). Click a value to search for it. See :ref:`password-capture`.
 
 Every panel has a fixed height and scrolls, so long histories stay readable.
+
+.. _agent-clues:
+
+AI Agent Clues
+^^^^^^^^^^^^^^
+
+This panel of the profile lists what suggests that the attacker is an AI agent:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 32 68
+
+   * - Clue
+     - What was seen
+   * - AI tool declared
+     - The user agent or the MCP client names an AI tool
+   * - MCP tools used
+     - The client called tools of the :ref:`MCP decoy <mcp-decoy>`
+   * - LLM API contacted from a shell
+     - A command calls the API of a language model
+   * - AI tool configuration searched
+     - Requests for files such as ``mcp.json`` or ``/.claude/settings.json``
+   * - Command rhythm
+     - Median time between the commands, from eight commands. Shown only next to another clue
+
+**These clues prove nothing on their own.** The client declares its own name and can lie, and a script can be as regular as an agent. They do not change the score, and the panel is hidden when there is none.
 
 .. _dashboard-campaigns:
 
@@ -241,8 +269,9 @@ Search
 
 The search runs on the server, in the **Melissae Query Language** (the same language as the detection rules, see :ref:`mql`):
 
-- field filters: ``protocol``, ``ip``, ``action``, ``user``, ``password``, ``path``, ``user-agent``, ``status``, ``kind``, ``cve``, ``port``, ``date``, ``hour``, ``sensor``;
+- field filters: ``protocol``, ``ip``, ``action``, ``user``, ``password``, ``path``, ``user-agent``, ``status``, ``kind``, ``cve``, ``client``, ``bait``, ``port``, ``date``, ``hour``, ``sensor``;
 - ``AND`` / ``OR`` / ``NOT`` (also ``and`` / ``or`` / ``!``) with parentheses, and quoted phrases;
+- a **message** under the search bar when the query does not mean what it seems to (unclosed quote, missing term, unknown field, field without a value);
 - **refinement**: expand an event and use *Only* or *Exclude* next to a value to add it to the query;
 - sortable columns, pages of 50 to 500 events;
 - **JSON export** of every matching event (up to 200,000).
@@ -254,6 +283,8 @@ Examples:
    protocol:ssh AND kind:command AND (action:wget OR action:curl)
    cve:CVE-2021-41773 AND status:200
    cve:CVE-2025-55182 AND kind:command
+   protocol:mcp AND kind:command
+   kind:bait
    protocol:telnet AND action:successful AND NOT kind:command
    protocol:modbus AND action:write
    user:root AND password:raspberry

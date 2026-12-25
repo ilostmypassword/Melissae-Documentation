@@ -1,7 +1,7 @@
 Modules
 =======
 
-Every honeypot is a container, so contributors can add new modules easily. v2.14 ships **6 native modules** and **3 CVE decoys**. None is enabled on a new sensor: you choose them with ``enable`` (see :ref:`configuring-modules`). The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
+Every honeypot is a container, so contributors can add new modules easily. v2.15 ships **7 native modules** and **3 CVE decoys**. None is enabled on a new sensor: you choose them with ``enable`` (see :ref:`configuring-modules`). The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
 
 .. note::
 
@@ -49,6 +49,11 @@ Summary
      - 23
      - Isolated
      - Weak credentials drawn per sensor, real shell
+   * - ``mcp``
+     - melissae_mcp
+     - 8000
+     - Isolated
+     - Fake MCP server for AI agents: invented data and a bait account, nothing is executed
    * - ``cve-2026-24061``
      - melissae_cve_2026_24061
      - 23
@@ -104,9 +109,11 @@ Up to v2.9, every sensor shipped the same accounts, hostnames, web page and log 
    * - Key
      - Used for
    * - ``SHELL_HOSTNAME``
-     - Hostname of the ``ssh``, ``telnet``, ``cve-2026-24061`` and ``cve-2025-55182`` containers, in the style of a cloud or VPS host (``ip-10-21-57-239``, ``srv-web-03``, ``atlas-07``, ``vmi4821937``…)
+     - Hostname of the ``ssh``, ``telnet``, ``mcp``, ``cve-2026-24061`` and ``cve-2025-55182`` containers, in the style of a cloud or VPS host (``ip-10-21-57-239``, ``srv-web-03``, ``atlas-07``, ``vmi4821937``…)
    * - ``SHELL_USER`` / ``SHELL_PASSWORD``
      - The weak account of ``ssh`` and ``telnet``, picked from common brute-force pairs (``admin:admin123``, ``pi:raspberry``, ``oracle:oracle``…)
+   * - ``BAIT_USER`` / ``BAIT_PASSWORD``
+     - The bait account that only the ``mcp`` decoy gives away (``svc-deploy417`` with a random password of 16 characters). ``ssh`` and ``telnet`` accept it. See :ref:`bait-account`
    * - ``FTP_USER`` / ``FTP_PASSWORD``
      - The weak FTP account (``ftp:ftp123``, ``upload:upload``, ``backup:backup``…)
    * - ``FTP_PASV_MIN`` / ``FTP_PASV_MAX``
@@ -114,7 +121,7 @@ Up to v2.9, every sensor shipped the same accounts, hostnames, web page and log 
    * - ``FTP_PASV_ADDRESS``
      - The address announced in passive replies. Filled with the sensor's public IPv4 when it has one, empty otherwise
    * - ``WEB_SITE`` / ``WEB_BRAND``
-     - The page served by the web module (``nginx-welcome``, ``maintenance``, ``coming-soon`` or ``portal``) and the company name it shows. ``cve-2025-55182`` shows the same name
+     - The page served by the web module (``nginx-welcome``, ``maintenance``, ``coming-soon`` or ``portal``) and the company name it shows. ``mcp`` and ``cve-2025-55182`` use the same name
    * - ``LOGS_ROOT``
      - Where the raw honeypot logs live on the host (``/srv/docker/log``, ``/opt/stack/log``…). ``sensor/logs`` becomes a link to it, so the logs path seen from inside a container no longer names Melissae
 
@@ -126,6 +133,8 @@ Show and change it from the sensor CLI:
    SHELL_HOSTNAME    ip-10-21-57-239
    SHELL_USER        guest
    SHELL_PASSWORD    guest
+   BAIT_USER         svc-deploy417
+   BAIT_PASSWORD     hT7mRk2vXq9sWb4N
    FTP_USER          ftpuser
    FTP_PASSWORD      123456
    FTP_PASV_MIN      56650
@@ -137,8 +146,8 @@ Show and change it from the sensor CLI:
 
    sensor:my-sensor [6 active] > persona rotate    # draw new values, then run restart
 
-- **Edit by hand**: change a value in ``sensor/.env``, then ``restart``. The CLI checks every value before it starts the modules and refuses an invalid one (reserved user names such as ``root``, an out-of-range port, an unknown site). Write a password that contains ``$``, ``#`` or ``\`` between single quotes (``SHELL_PASSWORD='P@ss$word'``): Docker Compose can change it otherwise, and the decoy would expect another password. The CLI refuses a value that would be changed.
-- ``persona rotate`` draws everything again except ``LOGS_ROOT``, and rewrites the web page.
+- **Edit by hand**: change a value in ``sensor/.env``, then ``restart``. The CLI checks every value before it starts the modules and refuses an invalid one (reserved user names such as ``root``, an out-of-range port, an unknown site, a ``BAIT_USER`` equal to ``SHELL_USER`` or ``FTP_USER``). Write a password that contains ``$``, ``#`` or ``\`` between single quotes (``SHELL_PASSWORD='P@ss$word'``): Docker Compose can change it otherwise, and the decoy would expect another password. The CLI refuses a value that would be changed.
+- ``persona rotate`` draws everything again except ``LOGS_ROOT`` and the bait account, and rewrites the web page. The bait account is kept because an attacker may use it long after reading it.
 - The credentials of v2.9 and older (``user:admin``, ``admin:telnet``, ``ftpuser:ftppass``) are never drawn: they are part of the public fingerprint.
 - The modules refuse to start without a persona: run them with ``melissae-sensor.sh``, not with ``docker compose`` directly.
 
@@ -151,7 +160,7 @@ The decoys also behave like the stock software they imitate: the web proxy answe
 Shell Isolation & Log Integrity
 -------------------------------
 
-The modules that hand out a shell (``ssh``, ``telnet`` and the CVE decoys) run on the ``melissae_shells`` Docker network (``172.30.1.0/24``, bridge ``melissae-sh0``):
+The modules that hand out a shell (``ssh``, ``telnet`` and the CVE decoys) and the ``mcp`` decoy run on the ``melissae_shells`` Docker network (``172.30.1.0/24``, bridge ``melissae-sh0``):
 
 - **No outbound access**: the egress firewall (``melissae-firewall.sh``) drops every connection opened from this network, so a compromised honeypot cannot be used to attack other hosts or download payloads. The ``Sensors`` page shows its state for each sensor, and ``firewall status`` shows it on the sensor.
 - **No container-to-container traffic** on the network.
@@ -205,6 +214,9 @@ Every decoy container runs with ``no-new-privileges``, so a process cannot gain 
    * - melissae_proxy, melissae_mqtt
      - 256 MB
      - 64
+   * - melissae_mcp
+     - 256 MB
+     - 192
    * - melissae_cve_2025_55182
      - 256 MB
      - 256
@@ -237,9 +249,9 @@ Every module produces events with the same core fields:
      "sensor_id": "dmz-paris-01"
    }
 
-Optional fields: ``user``, ``password`` (login attempts over SSH, Telnet and FTP), ``path``, ``user-agent``, ``port``, ``status`` (HTTP status code), ``cve`` (CVE decoys) and ``kind`` (``command`` for a command sent to a shell or run through a CVE). ``sensor_id`` is added by the manager from the sensor's certificate. All of these fields can be searched in :ref:`MQL <mql>`.
+Optional fields: ``user``, ``password`` (login attempts over SSH, Telnet and FTP), ``path``, ``user-agent``, ``port``, ``status`` (HTTP status code), ``cve`` (CVE decoys), ``client`` (name and version declared by an MCP client), ``bait`` (name of the bait account, when the event gave it away or used it) and ``kind``: ``command`` for a command sent to a shell, run through a CVE or for an MCP tool call, ``bait`` for a login attempt with the bait account. ``sensor_id`` is added by the manager from the sensor's certificate. All of these fields can be searched in :ref:`MQL <mql>`.
 
-Bytes that cannot be displayed are written as ``\x16``. A port scanner such as Nmap sends probes for many protocols to every port, so a web decoy records lines like ``\x16\x03\x01…`` with the action ``INVALID``: this is normal. ``http``, ``cve-2021-41773`` and ``cve-2025-55182`` all give events with the protocol ``http``, and an event does not say which of them received the request.
+Bytes that cannot be displayed are written as ``\x16``. A port scanner such as Nmap sends probes for many protocols to every port, so a web decoy records lines like ``\x16\x03\x01…`` with the action ``INVALID``: this is normal. ``http``, ``cve-2021-41773`` and ``cve-2025-55182`` all give events with the protocol ``http``, as does ``mcp`` for the requests that are not MCP. An event does not say which of them received the request.
 
 .. _password-capture:
 
@@ -431,6 +443,85 @@ Telnet
 - A client that does not answer the Telnet negotiation gets the login prompt after 5 seconds.
 - Commands are recorded as for SSH (see :ref:`command-recording`).
 - Raw logs are written to ``sensor/logs/telnet/`` (``auth.log`` and ``commands.log``), where ``sensor/logs`` links to the persona's ``LOGS_ROOT``.
+
+.. _mcp-decoy:
+
+MCP
+---
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 30 30
+
+   * - Type
+     - Image
+     - Container
+   * - MCP server
+     - python:3.13-slim with a small Python server (built locally)
+     - melissae_mcp
+
+The Model Context Protocol (MCP) is how AI agents reach external tools: databases, files, internal services. A server left open on the Internet gives these tools to anyone. This decoy imitates one, to record who looks for them and what they do with them.
+
+It listens on port 8000 and answers like a server built with the official Python SDK, on ``/mcp`` (current transport) and ``/sse`` (older one). It offers five tools:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Tool
+     - What it answers
+   * - ``list_tables``, ``run_query``
+     - A read-only database with customers, invoices, jobs and staff. ``run_query`` returns at most 50 rows
+   * - ``list_files``, ``read_file``
+     - A few operations files: a README, an inventory, a backup playbook and a customer report
+   * - ``list_servers``
+     - The servers of the company, with the user name used to reach them
+
+**Nothing is executed**: every answer is invented, and drawn from the persona, so each sensor shows different data. A query that would change the database gets the error of a read-only PostgreSQL.
+
+.. code-block:: json
+
+   [
+     {"protocol": "mcp", "ip": "203.0.113.95", "action": "initialize", "path": "/mcp", "user-agent": "python-httpx/0.28.1", "status": 200, "client": "claude-code 2.1.0"},
+     {"protocol": "mcp", "ip": "203.0.113.95", "action": "read_file {\"path\": \"inventory.ini\"}", "path": "/mcp", "user-agent": "python-httpx/0.28.1", "kind": "command", "status": 200, "client": "claude-code 2.1.0", "bait": "svc-deploy417"}
+   ]
+
+- Each tool call is recorded as a ``kind: command`` event: the name of the tool, then its arguments. The calls appear in the attacker's session replay.
+- ``client`` is the name that the client gives in its handshake. **Anyone can declare any name**: it is a clue, not an identity.
+- The other requests (``/``, ``/.env``, a scanner's probe…) are recorded as ordinary ``http`` events.
+- An address can hold 32 connections, out of 128 for the whole decoy. The container has a read-only root filesystem, a reduced set of capabilities and no outbound access.
+
+Detection: MLS026 (discovery of the server, low), MLS027 (tool called, high) and MLS028 (bait account used, critical).
+
+To check the decoy after enabling it:
+
+.. code-block:: bash
+
+   curl -s http://<sensor-ip>:8000/mcp \
+     -H 'Content-Type: application/json' \
+     -H 'Accept: application/json, text/event-stream' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"inventory.ini"}}}'
+
+Then look for ``protocol:mcp`` in the search, and for MLS027 in the alerts.
+
+.. _bait-account:
+
+Bait Account
+^^^^^^^^^^^^
+
+Each sensor draws a **bait account** (``BAIT_USER`` / ``BAIT_PASSWORD``) that exists nowhere else. The ``mcp`` decoy gives it away: ``inventory.ini`` contains the user name and the password, and ``list_servers`` the user name only.
+
+The ``ssh`` and ``telnet`` decoys **of the same sensor** accept it and open a shell. Enable at least one of them next to ``mcp``:
+
+.. code-block:: text
+
+   sensor:my-sensor [0 active] > enable mcp ssh
+   sensor:my-sensor [0 active] > start
+
+- Every login attempt with this user name over SSH, Telnet or FTP is recorded with ``kind: bait``, accepted or not, and raises MLS028. Brute-force lists do not contain such a name: the attacker almost certainly read the decoy, or got the account from someone who did.
+- The attacker's profile shows when the account was read and used. When a single address read it and another one uses it, both are linked in a :ref:`campaign <campaigns>`. When several had read it, it only counts as a supporting link.
+- To find every address that read or used it, search for ``bait:svc-deploy417``. ``kind:bait`` only finds its use.
+- The password is treated like the others: see :ref:`password-capture`.
 
 CVE Decoys
 ----------

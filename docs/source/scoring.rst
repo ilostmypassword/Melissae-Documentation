@@ -82,7 +82,7 @@ Only ``id`` and ``mql`` are required. A missing or invalid ``severity``, ``lookb
 Built-in Rules
 --------------
 
-Twenty-five rules ship with v2.14:
+Twenty-nine rules ship with v2.15:
 
 .. list-table::
    :header-rows: 1
@@ -114,7 +114,7 @@ Twenty-five rules ship with v2.14:
      - 70
      - Any success on the honeypot
    * - MLS005
-     - HTTP request burst / web scanning (static assets and commands filtered out)
+     - HTTP request burst / web scanning (static assets and commands filtered out, ``.json``, ``.jsp`` and ``.jsf`` paths counted)
      - low
      - 10
      - ≥15 requests / 3 min
@@ -218,6 +218,26 @@ Twenty-five rules ship with v2.14:
      - critical
      - 85
      - The request carries a system command or server-side JavaScript
+   * - MLS026
+     - MCP server discovery (handshake or tool listing)
+     - low
+     - 10
+     - Internet census services do it all day: it says little about the intent
+   * - MLS027
+     - MCP tool called (``protocol:mcp AND kind:command``)
+     - high
+     - 50
+     - The client queried the database or read a file of the :ref:`MCP decoy <mcp-decoy>`
+   * - MLS028
+     - Bait account used (``kind:bait``)
+     - critical
+     - 90
+     - Login attempt, accepted or not, with an account that only the MCP decoy gives away (see :ref:`bait-account`)
+   * - MLS029
+     - Search for AI tool configuration files (``mcp.json``, ``/.cursor/``, ``/.claude/``, ``claude_desktop_config.json``…)
+     - medium
+     - 20
+     - These files often hold access keys and the address of internal tools
 
 MLS019 to MLS023 carry the ``agentic-framework`` tag: they cover the techniques documented for offensive frameworks driven by AI agents. Only MLS019 points to a named framework, ARTEX. The campaigns use these tags for their :ref:`attribution <campaign-attribution>`.
 
@@ -296,9 +316,9 @@ Attackers rarely work alone: a botnet spreads the same dropper from hundreds of 
    * - Strength
      - Traits
    * - Strong
-     - Same payload host, same payload URL, same exfiltration URL, same uploaded FTP file (name and size), identical shell command sequence (at least four distinct commands in a session).
+     - Same payload host, same payload URL, same exfiltration URL, same uploaded FTP file (name and size), identical shell command sequence (at least four distinct commands in a session), :ref:`bait account <bait-account>` used by one address after a single other one had read it on the same sensor.
    * - Supporting
-     - Same normalized shell command, user agent, credential dictionary (the set of usernames tried), username and password pair, set of HTTP paths, FTP upload (name only), MQTT topic, exfiltration endpoint, LLM API contacted, or IP referenced in commands.
+     - Same normalized shell command, user agent, credential dictionary (the set of usernames tried), username and password pair, set of HTTP paths, FTP upload (name only), MQTT topic, exfiltration endpoint, LLM API contacted, MCP client name, IP referenced in commands, or bait account used after several other addresses had read it.
    * - Weak
      - Same single username, single HTTP path, network block (``/24`` in IPv4, ``/48`` in IPv6), or request rhythm.
 
@@ -318,9 +338,9 @@ Attackers rarely work alone: a botnet spreads the same dropper from hundreds of 
 
 **Evolution.** Each campaign keeps the history of its size, the members that joined in the last 24 hours, and its lineage: the campaigns it absorbed, took members from or lost members to.
 
-**Names.** Each campaign is named after what its members have in common, as a *kind* and a *focus*: ``Shell dropper · 198.51.100.23`` (a payload host, with shell commands), ``Downloader · cdn.example.net``, ``Shell script · wget, chmod, busybox``, ``Exfiltration · webhook.site``, ``FTP upload · bot.sh``, ``MQTT · #``, ``Shell commands · curl``, ``HTTP tool · go-http-client/1.1``, ``Credential spraying · admin, oracle, pi +4``, ``HTTP probing · /.env, /wp-login.php`` or, when nothing else stands out, ``Linked activity · SSH, TELNET``. The strongest shared trait wins. Long values are shortened and ``+N`` counts the items left out. A user agent is reduced to the scanner it names (``masscan``, ``zgrab``, or ``odin-survey`` for ``Mozilla/5.0 (compatible; Odin-Survey/3.1)``), and a browser user agent to ``Browser UA (Windows)``. The API returns the parts as ``title: {kind, focus}`` next to the full ``name``.
+**Names.** Each campaign is named after what its members have in common, as a *kind* and a *focus*: ``Shell dropper · 198.51.100.23`` (a payload host, with shell commands), ``Bait account · svc-deploy417``, ``Downloader · cdn.example.net``, ``Shell script · wget, chmod, busybox``, ``Exfiltration · webhook.site``, ``FTP upload · bot.sh``, ``MQTT · #``, ``Shell commands · curl``, ``HTTP tool · go-http-client/1.1``, ``MCP client · claude-code 2.1.0``, ``Credential spraying · admin, oracle, pi +4``, ``HTTP probing · /.env, /wp-login.php`` or, when nothing else stands out, ``Linked activity · SSH, TELNET``. The strongest shared trait wins. Long values are shortened and ``+N`` counts the items left out. A user agent is reduced to the scanner it names (``masscan``, ``zgrab``, or ``odin-survey`` for ``Mozilla/5.0 (compatible; Odin-Survey/3.1)``), and a browser user agent to ``Browser UA (Windows)``. The API returns the parts as ``title: {kind, focus}`` next to the full ``name``.
 
-**Stage.** Each campaign gets the furthest kill-chain stage its members reached: reconnaissance, access (successful login), execution (shell commands) or payload delivery (a download, or a file uploaded over FTP). The number of members that reached each stage is kept too.
+**Stage.** Each campaign gets the furthest kill-chain stage its members reached: reconnaissance, access (successful login, or MCP tool called), execution (shell commands) or payload delivery (a download, or a file uploaded over FTP). The number of members that reached each stage is kept too.
 
 **Status.** A campaign is *new* during the 24 hours after it was first linked, then *active* when a member was seen in the last 24 hours, *quiet* when none was, and *dormant* after more than 7 days without activity.
 
@@ -333,7 +353,7 @@ Attackers rarely work alone: a botnet spreads the same dropper from hundreds of 
 - ``ARTEX``: at least one member triggered MLS019, which matches names left by the ARTEX framework. The campaign is then named ``ARTEX operation · …``.
 - ``Agentic tradecraft``: members only triggered MLS020 to MLS023. These techniques are documented for frameworks driven by AI agents, but other attackers use them too: this is not proof of a framework.
 
-**Shell pace.** The time between shell commands is summed up as *scripted* (less than a second apart), *machine-paced* (steady gaps of a few seconds, as a program that waits for each output) or *irregular*. It is computed from at least five gaps, and it is a hint, not proof.
+**Shell pace.** The time between shell commands is summed up as *scripted* (less than a second apart), *machine-paced* (steady gaps of a few seconds, as a program that waits for each output) or *irregular*. MCP tool calls are not counted. It is computed from at least five gaps, and it is a hint, not proof.
 
 **Score boost.** When another member of an IP's campaign has a base score of 70 or more (malicious), the IP gets a boost of 20 points, capped at 100. Campaigns with loose links give no boost. The profile shows it as a separate line under *Why this verdict*, and ``threats`` keeps the ``base-score`` next to the final score.
 
@@ -365,13 +385,14 @@ Melissae Query Language (MQL)
 
 MQL is the small DSL used both by the dashboard search bar and by the ``mql`` field of each rule. Supported features:
 
-- Field-scoped terms: ``protocol:ssh``, ``action:"Login failed"``, ``ip:203.0.113.7``, ``port:22``, ``user:root``, ``password:raspberry``, ``user-agent:nmap``, ``path:/admin``, ``status:200``, ``kind:command``, ``cve:CVE-2026-24061``, ``hour:14``, ``date:2026-12-18``, ``sensor:my-sensor``.
+- Field-scoped terms: ``protocol:ssh``, ``action:"Login failed"``, ``ip:203.0.113.7``, ``port:22``, ``user:root``, ``password:raspberry``, ``user-agent:nmap``, ``path:/admin``, ``status:200``, ``kind:command``, ``cve:CVE-2026-24061``, ``client:claude-code``, ``bait:svc-deploy417``, ``hour:14``, ``date:2026-12-18``, ``sensor:my-sensor``.
 - Values match as **case-insensitive substrings**: ``action:fail`` matches ``Login failed``, ``cve:CVE`` matches every CVE event, ``status:20`` matches 200 and 204. ``hour`` matches the hour only (``hour:14`` is 14:00–14:59). A complete IP address matches exactly: ``ip:10.0.0.1`` does not match ``10.0.0.12``.
 - ``hour`` accepts one or two digits: ``hour:9`` and ``hour:09`` are the same.
-- An unknown field name is searched as free text.
+- An unknown field name is searched as free text, and a field without a value (``user:``) matches nothing.
 - Free-text terms: bare words match any of the fields above, and the full timestamp.
 - Boolean operators: ``AND`` / ``OR`` / ``NOT`` (also ``and`` / ``or`` / ``!``), with parentheses, nested up to 40 levels.
 - Quoted values: ``"Login failed"`` to match phrases that contain spaces.
+- The dashboard search accepts any query, and shows a message when one does not mean what it seems to: unclosed quote, missing term or parenthesis, unknown field, or field without a value.
 
 Examples
 ^^^^^^^^
@@ -381,6 +402,8 @@ Examples
    protocol:ssh AND action:Failed AND NOT kind:command
    protocol:telnet AND kind:command AND (action:wget OR action:busybox)
    cve:CVE-2021-41773 AND status:200 AND NOT path:/cgi-bin/
+   protocol:mcp AND kind:command
+   kind:bait
    protocol:modbus AND action:write
    user:root AND password:"admin 123"
    user:nmap OR path:nmap OR user-agent:nmap
@@ -412,7 +435,7 @@ A rule that cannot run is skipped and the other rules keep running. The catalog 
    * - ``another rule already has this id``
      - Give the rule its own ``id``. The first file, in alphabetical order, keeps it
    * - ``missing mql``, ``incomplete mql``
-     - Write the query, or complete it: a term is missing after ``AND``, ``OR`` or ``NOT``, or a parenthesis is not closed. The dashboard search accepts such a query and ignores what is missing, but a rule written that way would match more events than intended
+     - Write the query, or complete it: a term is missing after ``AND``, ``OR`` or ``NOT``, or a parenthesis is not closed. The dashboard search accepts such a query, ignores what is missing and says so, but a rule written that way would match more events than intended
    * - ``invalid mql``
      - The query is nested too deeply (more than 40 levels)
    * - ``invalid schedule``
