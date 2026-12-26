@@ -271,7 +271,7 @@ No module is enabled on a new sensor. Enable the ones you want before starting i
 
 .. tip::
 
-   Enable ``ssh`` or ``telnet`` next to ``mcp``: the MCP decoy gives away an account that only these two accept (see :ref:`bait-account`).
+   Enable ``ssh`` or ``telnet`` next to ``http`` or ``mcp``: these decoys give away an account that only ``ssh`` and ``telnet`` accept (see :ref:`bait-account`).
 
 .. warning::
 
@@ -381,18 +381,32 @@ Once the first sensor is healthy, these options are worth a minute. Each one is 
 - ``webhook set``: receive the alerts in Discord, Slack or any JSON endpoint (see :doc:`notifications`).
 - ``tokens create <name>``: give another tool read-only access to the attackers and campaigns (see :doc:`api`).
 
-.. _upgrading-to-2-15:
+.. _upgrading-to-2-16:
 
-Upgrading to 2.15
+Upgrading to 2.16
 -----------------
 
-v2.15 updates in place from v2.10 and later:
+v2.16 updates in place from v2.10 and later:
 
 1. On the manager, run ``update`` and accept the restart.
 2. On every sensor, run ``update`` and accept the restart. The images of the decoys are rebuilt, some of them from the sources of the distribution: allow several minutes per sensor, and make sure it has Internet access. The decoys are stopped during the build. The persona, the logs and the buffer are kept.
 3. Leave each console (``exit``) and open it again: the one that ran ``update`` still has the old commands.
 
-Update the manager **before** the sensors. There is nothing to migrate and the sensors do not need to be enrolled again. If you come from an older version than v2.14, read the sections below too: the passwords tried by attackers, for example, are recorded since v2.12. Know what changes:
+Update the manager **before** the sensors. There is nothing to migrate and the sensors do not need to be enrolled again. If you come from an older version than v2.15, read the sections below too: the passwords tried by attackers, for example, are recorded since v2.12. Know what changes:
+
+- **Your enabled modules do not change**, and neither does the page of your web decoy.
+- **The web decoy leaves a secrets file** within reach of scanners, with the bait account inside (see :ref:`web-lure`). Run ``persona`` to see which one was drawn. If you expose your own website, or do not want this file, add ``WEB_LURE=none`` to ``sensor/.env`` before the ``update``.
+- **The web decoy records more**: the bodies of the requests and, on the sensors whose site is ``portal``, the accounts tried on the sign-in page. ``RECORD_PASSWORDS=no`` turns off the bodies and the passwords.
+- **Dropped files are identified** on the SSH, Telnet and FTP decoys (see :ref:`file-capture`). The files already in ``modules/ftp/server/`` are not read again.
+- **Three new rules** (MLS030 to MLS032) apply to the events received from now on. MLS030 gives 80 points to whoever drops a program or a script, so expect higher scores.
+- **The two Apache containers are gone**: nginx serves the site by itself, and a small ``melissae_web`` container handles the sign-in page. The update removes the old ones.
+
+.. _upgrading-to-2-15:
+
+Upgrading to 2.15
+-----------------
+
+These are the changes of v2.15, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-16`, which bring you to the current version directly. Know what changes:
 
 - **Your enabled modules do not change.** The new decoy stays off until you enable it.
 - **New decoy**: to use the MCP server, open port 8000 in the sensor's firewall, then run ``enable mcp`` and ``start mcp`` once the console is open again. Enable ``ssh`` or ``telnet`` on the same sensor too, otherwise the bait account cannot be used (see :ref:`mcp-decoy`).
@@ -407,7 +421,7 @@ Update the manager **before** the sensors. There is nothing to migrate and the s
 Upgrading to 2.14
 -----------------
 
-These are the changes of v2.14, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-15`, which bring you to the current version directly. Know what changes:
+These are the changes of v2.14, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-16`, which bring you to the current version directly. Know what changes:
 
 - **Your enabled modules do not change.** Only a new sensor starts without any module.
 - **New decoy**: to use React2Shell, run ``enable cve-2025-55182`` then ``start cve-2025-55182`` once the console is open again. It uses port 80, like ``http``: on a sensor that runs ``http``, first run ``stop http`` and ``disable http``.
@@ -419,7 +433,7 @@ These are the changes of v2.14, if you come from an older version. Follow the st
 Upgrading to 2.13
 -----------------
 
-These are the changes of v2.13, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-15`, which bring you to the current version directly. Know what changes:
+These are the changes of v2.13, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-16`, which bring you to the current version directly. Know what changes:
 
 - **More commands are recorded** by the SSH, Telnet and CVE-2026-24061 decoys: those sent without a terminal (``ssh host 'command'``), scripts sent to the shell, what follows ``sh``, repeated commands, and the one still running when the session ends (see :ref:`command-recording`). Expect more MLS009 and MLS015 alerts, and higher scores for some attackers.
 - **More Telnet attempts are recorded**: the decoys close the connection after one failed login, so that brute-force tools send every password of their list. Up to v2.12.1, the decoys missed most of the passwords tried by tools such as hydra.
@@ -433,7 +447,7 @@ These are the changes of v2.13, if you come from an older version. Follow the st
 Upgrading to 2.12
 -----------------
 
-These are the changes of v2.12, if you come from v2.10 or v2.11. Follow the steps of :ref:`upgrading-to-2-15`, which bring you to the current version directly. Know what changes:
+These are the changes of v2.12, if you come from v2.10 or v2.11. Follow the steps of :ref:`upgrading-to-2-16`, which bring you to the current version directly. Know what changes:
 
 - **Passwords are recorded** by the SSH, Telnet and FTP decoys, as soon as a sensor is updated. To keep only the usernames, add ``RECORD_PASSWORDS=no`` to ``sensor/.env`` before the ``update`` (see :ref:`password-capture`).
 - **Campaigns** can now link attackers that try the same rare username and password pair, so new campaigns can appear.

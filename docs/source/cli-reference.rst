@@ -179,13 +179,13 @@ Sensor CLI
      - List available modules with their state
    * -
      - ``enable <module>...``
-     - Enable one or more modules, for example ``enable ssh ftp telnet``. Warns when two enabled modules use the same port, or when ``mcp`` is enabled without ``ssh`` or ``telnet``. When one of the names is unknown, nothing is changed. No module is enabled on a new sensor
+     - Enable one or more modules, for example ``enable ssh ftp telnet``. Warns when two enabled modules use the same port, or when ``http`` or ``mcp`` is enabled without ``ssh`` or ``telnet``. When one of the names is unknown, nothing is changed. No module is enabled on a new sensor
    * -
      - ``disable <module>...``
      - Disable one or more modules. For each one that is still running, it warns that its events are no longer collected: run ``stop <module>``
    * -
      - ``persona [show|rotate]``
-     - Show the decoy identity of this sensor (accounts, hostname, web page, FTP passive ports, logs location), or draw a new one (then run ``restart``). The bait account and the logs location are kept. See :ref:`sensor-persona`
+     - Show the decoy identity of this sensor (accounts, hostname, web page and its secrets file, FTP passive ports, logs location), or draw a new one (then run ``restart``). The bait account and the logs location are kept. See :ref:`sensor-persona`
    * - **Monitoring**
      - ``buffer``
      - Show the SQLite buffer status (pending events, size)

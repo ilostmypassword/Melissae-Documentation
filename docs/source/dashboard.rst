@@ -89,7 +89,7 @@ Keyboard shortcuts (press ``?`` to display them):
 
 |
 
-The **Detection rules** tab lists the 29 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`). A rule that cannot run is marked *Not evaluated*: expand it to read why and which file to fix.
+The **Detection rules** tab lists the 32 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`). A rule that cannot run is marked *Not evaluated*: expand it to read why and which file to fix.
 
 Sensors
 -------
@@ -158,7 +158,7 @@ The page of a :ref:`trusted address <trusted-ips>` shows the entry of the list t
 - **Why this verdict**: the rules that matched, with their contribution to the score, and the campaign boost when it applies.
 - **Activity timeline** and **latest events**.
 - **Alerts** raised by the attacker, with their triage state.
-- **Bait account**: when the attacker read the :ref:`bait account <bait-account>` of the MCP decoy, and when and where it was used. Click it to find every address that read or used it. When the attacker used it without reading it, the panel says that another address probably passed it on.
+- **Bait account**: when the attacker read the :ref:`bait account <bait-account>` on the web or MCP decoy, and when and where it was used. Click it to find every address that read or used it. When the attacker used it without reading it, the panel says that another address probably passed it on.
 - **AI agent clues**: what suggests that the client is an AI agent. See :ref:`agent-clues`.
 - **Analyst note**: free text shared with the team. A refresh shows the note saved by a teammate, but never replaces the text you are writing. Inspektor reads the note when it investigates the IP.
 - External lookups (each one sends the IP to a third-party site and says so).
@@ -171,6 +171,7 @@ The page of a :ref:`trusted address <trusted-ips>` shows the entry of the list t
 
 - **Sessions**: the commands sent to the SSH, Telnet and CVE honeypots (see :ref:`command-recording`) and the tools called on the MCP decoy, one session per protocol with each visit dated, tagged (recon, download, persistence, evasion…) and replayable in accelerated time, keeping the rhythm of the session.
 - **Indicators extracted**: URLs, domains and IPs found in the commands, defanged when copied.
+- **Dropped files**: name, type, size and SHA-256 of each file left on the decoys, with the number of other addresses that dropped the same one. Click it to find them. The VirusTotal link opens a third-party site and sends it the hash. See :ref:`file-capture`.
 - **Credentials tried**: usernames, passwords and pairs, with the pairs that a decoy accepted, then the **other activity** (HTTP, FTP, Modbus, MQTT). Click a value to search for it. See :ref:`password-capture`.
 
 Every panel has a fixed height and scrolls, so long histories stay readable.
@@ -229,7 +230,7 @@ Tags mark what stands out: the attribution (``ARTEX`` or ``Agentic tradecraft``)
 - **Composition**: verdicts of the members, how many reached each kill-chain stage, their shell pace (scripted, machine-paced or irregular) and their countries.
 - **Evolution**: size over time, members that joined in the last 24 hours, and merges and splits with links to the other campaigns.
 - **Activity** per day and protocol, **typical commands** with a real example of each, **usernames tried** and the **HTTP fingerprint** (user agents and paths).
-- **Member IPs**, each one linked to its profile, with the date it joined, and the **network indicators** found in the members' commands, defanged when copied.
+- **Member IPs**, each one linked to its profile, with the date it joined, and the **network indicators** found in the members' commands, defanged when copied, and the **files dropped** by the members.
 - Actions: ask Inspektor about the campaign, open all its logs in the search, copy the member IPs, or export the campaign as a **STIX 2.1** bundle (see :ref:`stix-export`).
 
 The link of a campaign that was merged opens the campaign that absorbed it.
@@ -248,13 +249,14 @@ The attackers list, the attacker profile and the campaign page export **STIX 2.1
    * - Export
      - Content
    * - Attackers
-     - One indicator per IP with its verdict and score, and the MITRE ATT&CK techniques it indicates
+     - One indicator per IP with its verdict and score, and the MITRE ATT&CK techniques it indicates. The export of an attacker profile adds one indicator per dropped file (SHA-256)
    * - Campaign
-     - The campaign, one indicator per member IP and per payload URL, domain or referenced IP, the MITRE ATT&CK techniques, the framework when one is identified, and the relationships between them
+     - The campaign, one indicator per member IP and per payload URL, domain, referenced IP or dropped file (SHA-256), the MITRE ATT&CK techniques, the framework when one is identified, and the relationships between them
 
 - **Stable identifiers**: the same attacker or campaign always has the same ID, in every export. Importing a new bundle updates the existing objects instead of creating duplicates.
 - **Dates**: ``created`` never changes and ``modified`` moves only when the object changes. An indicator is valid from the first activity of the attacker (``valid_from``) until 30 days after the last one (``valid_until``), because addresses change hands.
-- Passwords and :ref:`trusted addresses <trusted-ips>` are never exported.
+- Plain text files and files of unknown type are not exported.
+- Passwords, request bodies and :ref:`trusted addresses <trusted-ips>` are never exported.
 
 To keep another tool up to date automatically, use the :doc:`integration API <api>`.
 
@@ -269,7 +271,7 @@ Search
 
 The search runs on the server, in the **Melissae Query Language** (the same language as the detection rules, see :ref:`mql`):
 
-- field filters: ``protocol``, ``ip``, ``action``, ``user``, ``password``, ``path``, ``user-agent``, ``status``, ``kind``, ``cve``, ``client``, ``bait``, ``port``, ``date``, ``hour``, ``sensor``;
+- field filters: ``protocol``, ``ip``, ``action``, ``user``, ``password``, ``path``, ``user-agent``, ``status``, ``kind``, ``cve``, ``client``, ``bait``, ``body``, ``sha256``, ``file_type``, ``port``, ``date``, ``hour``, ``sensor``;
 - ``AND`` / ``OR`` / ``NOT`` (also ``and`` / ``or`` / ``!``) with parentheses, and quoted phrases;
 - a **message** under the search bar when the query does not mean what it seems to (unclosed quote, missing term, unknown field, field without a value);
 - **refinement**: expand an event and use *Only* or *Exclude* next to a value to add it to the query;
@@ -285,6 +287,7 @@ Examples:
    cve:CVE-2025-55182 AND kind:command
    protocol:mcp AND kind:command
    kind:bait
+   kind:file AND file_type:script
    protocol:telnet AND action:successful AND NOT kind:command
    protocol:modbus AND action:write
    user:root AND password:raspberry

@@ -1,7 +1,7 @@
 Modules
 =======
 
-Every honeypot is a container, so contributors can add new modules easily. v2.15 ships **7 native modules** and **3 CVE decoys**. None is enabled on a new sensor: you choose them with ``enable`` (see :ref:`configuring-modules`). The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
+Every honeypot is a container, so contributors can add new modules easily. v2.16 ships **7 native modules** and **3 CVE decoys**. None is enabled on a new sensor: you choose them with ``enable`` (see :ref:`configuring-modules`). The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
 
 .. note::
 
@@ -20,10 +20,10 @@ Summary
      - Network
      - Notes
    * - ``http``
-     - melissae_proxy, melissae_apache1, melissae_apache2
+     - melissae_proxy, melissae_web
      - 80
      - Default
-     - Nginx reverse proxy + two Apache sites
+     - Nginx site with a sign-in page or a leaked secrets file that holds the bait account
    * - ``ssh``
      - melissae_ssh
      - 22
@@ -113,7 +113,7 @@ Up to v2.9, every sensor shipped the same accounts, hostnames, web page and log 
    * - ``SHELL_USER`` / ``SHELL_PASSWORD``
      - The weak account of ``ssh`` and ``telnet``, picked from common brute-force pairs (``admin:admin123``, ``pi:raspberry``, ``oracle:oracle``…)
    * - ``BAIT_USER`` / ``BAIT_PASSWORD``
-     - The bait account that only the ``mcp`` decoy gives away (``svc-deploy417`` with a random password of 16 characters). ``ssh`` and ``telnet`` accept it. See :ref:`bait-account`
+     - The bait account that only the ``http`` and ``mcp`` decoys give away (``svc-deploy417`` with a random password of 16 characters). ``ssh`` and ``telnet`` accept it. See :ref:`bait-account`
    * - ``FTP_USER`` / ``FTP_PASSWORD``
      - The weak FTP account (``ftp:ftp123``, ``upload:upload``, ``backup:backup``…)
    * - ``FTP_PASV_MIN`` / ``FTP_PASV_MAX``
@@ -122,6 +122,10 @@ Up to v2.9, every sensor shipped the same accounts, hostnames, web page and log 
      - The address announced in passive replies. Filled with the sensor's public IPv4 when it has one, empty otherwise
    * - ``WEB_SITE`` / ``WEB_BRAND``
      - The page served by the web module (``nginx-welcome``, ``maintenance``, ``coming-soon`` or ``portal``) and the company name it shows. ``mcp`` and ``cve-2025-55182`` use the same name
+   * - ``WEB_LURE``
+     - The secrets file that the web module leaves within reach: ``env``, ``git`` or ``mcp``, drawn among those that suit the page. Set it to ``none`` to leave no file. See :ref:`web-lure`
+   * - ``PERSONA_SEED``
+     - A secret from which each decoy derives the details it invents (application name, order of the settings, wording, session cookie), so that nobody can compute them from the public source code
    * - ``LOGS_ROOT``
      - Where the raw honeypot logs live on the host (``/srv/docker/log``, ``/opt/stack/log``…). ``sensor/logs`` becomes a link to it, so the logs path seen from inside a container no longer names Melissae
 
@@ -142,12 +146,14 @@ Show and change it from the sensor CLI:
    FTP_PASV_ADDRESS  (unset)
    WEB_SITE          maintenance
    WEB_BRAND         Oakport Networks
+   WEB_LURE          git
+   PERSONA_SEED      0f6b1c7d92e84a35b1d07c5e6fa92384
    LOGS_ROOT         /opt/stack/log
 
    sensor:my-sensor [6 active] > persona rotate    # draw new values, then run restart
 
 - **Edit by hand**: change a value in ``sensor/.env``, then ``restart``. The CLI checks every value before it starts the modules and refuses an invalid one (reserved user names such as ``root``, an out-of-range port, an unknown site, a ``BAIT_USER`` equal to ``SHELL_USER`` or ``FTP_USER``). Write a password that contains ``$``, ``#`` or ``\`` between single quotes (``SHELL_PASSWORD='P@ss$word'``): Docker Compose can change it otherwise, and the decoy would expect another password. The CLI refuses a value that would be changed.
-- ``persona rotate`` draws everything again except ``LOGS_ROOT`` and the bait account, and rewrites the web page. The bait account is kept because an attacker may use it long after reading it.
+- ``persona rotate`` draws everything again except ``LOGS_ROOT`` and the bait account, and rewrites the web page and its secrets file. The bait account is kept because an attacker may use it long after reading it.
 - The credentials of v2.9 and older (``user:admin``, ``admin:telnet``, ``ftpuser:ftppass``) are never drawn: they are part of the public fingerprint.
 - The modules refuse to start without a persona: run them with ``melissae-sensor.sh``, not with ``docker compose`` directly.
 
@@ -155,7 +161,7 @@ Show and change it from the sensor CLI:
 
    Open the FTP passive range shown by ``persona`` in the sensor's firewall, next to port 21. When the sensor sits behind NAT, or has no public address of its own (cloud instance with an elastic IP), set ``FTP_PASV_ADDRESS`` to its public IPv4, otherwise clients connect to the private address and transfers fail.
 
-The decoys also behave like the stock software they imitate: the web proxy answers with nginx's own error pages and status codes, the FTP server with vsftpd's stock banner and replies, and the shells log through the system's own syslog. Nothing in the files an attacker can read inside a container names Melissae.
+The decoys also behave like the stock software they imitate: the web site is served by nginx itself, with its own error pages and status codes, the FTP server with vsftpd's stock banner and replies, and the shells log through the system's own syslog. Nothing in the files an attacker can read inside a container names Melissae.
 
 Shell Isolation & Log Integrity
 -------------------------------
@@ -202,9 +208,6 @@ Every decoy container runs with ``no-new-privileges``, so a process cannot gain 
    * - Container
      - Memory
      - Processes
-   * - melissae_apache1, melissae_apache2
-     - 512 MB
-     - 512
    * - melissae_ftp, melissae_telnet
      - 256 MB
      - 512
@@ -220,6 +223,12 @@ Every decoy container runs with ``no-new-privileges``, so a process cannot gain 
    * - melissae_cve_2025_55182
      - 256 MB
      - 256
+   * - melissae_guard
+     - 160 MB
+     - 16
+   * - melissae_web
+     - 128 MB
+     - 32
    * - melissae_cve_2021_41773
      - 128 MB
      - 96
@@ -249,7 +258,7 @@ Every module produces events with the same core fields:
      "sensor_id": "dmz-paris-01"
    }
 
-Optional fields: ``user``, ``password`` (login attempts over SSH, Telnet and FTP), ``path``, ``user-agent``, ``port``, ``status`` (HTTP status code), ``cve`` (CVE decoys), ``client`` (name and version declared by an MCP client), ``bait`` (name of the bait account, when the event gave it away or used it) and ``kind``: ``command`` for a command sent to a shell, run through a CVE or for an MCP tool call, ``bait`` for a login attempt with the bait account. ``sensor_id`` is added by the manager from the sensor's certificate. All of these fields can be searched in :ref:`MQL <mql>`.
+Optional fields: ``user``, ``password`` (login attempts over SSH, Telnet, FTP and the web sign-in page), ``path``, ``user-agent``, ``port``, ``status`` (HTTP status code), ``cve`` (CVE decoys), ``client`` (name and version declared by an MCP client), ``body`` (body of a web request), ``sha256``, ``size`` and ``file_type`` (:ref:`dropped files <file-capture>`), ``bait`` (name of the bait account, when the event gave it away or used it) and ``kind``: ``command`` for a command sent to a shell, run through a CVE or for an MCP tool call, ``bait`` for a login attempt with the bait account, ``lure`` for a request that got the secrets file of the web decoy, ``file`` for a dropped file. ``sensor_id`` is added by the manager from the sensor's certificate. All of these fields can be searched in :ref:`MQL <mql>`.
 
 Bytes that cannot be displayed are written as ``\x16``. A port scanner such as Nmap sends probes for many protocols to every port, so a web decoy records lines like ``\x16\x03\x01…`` with the action ``INVALID``: this is normal. ``http``, ``cve-2021-41773`` and ``cve-2025-55182`` all give events with the protocol ``http``, as does ``mcp`` for the requests that are not MCP. An event does not say which of them received the request.
 
@@ -258,9 +267,9 @@ Bytes that cannot be displayed are written as ``\x16``. A port scanner such as N
 Password Capture
 ----------------
 
-The ``ssh``, ``telnet`` and ``ftp`` modules record the **username and password of every login attempt**, accepted or not. ``cve-2026-24061`` only records the usernames of its failed logins. To do so, their images build OpenSSH, vsftpd and the Telnet server from the sources of the distribution with a small patch, kept in ``modules/logins/``. The behaviour seen by the attacker does not change.
+The ``ssh``, ``telnet`` and ``ftp`` modules, and the sign-in page of the ``http`` module, record the **username and password of every login attempt**, accepted or not. ``cve-2026-24061`` only records the usernames of its failed logins. To do so, the images of ``ssh``, ``telnet`` and ``ftp`` build OpenSSH, vsftpd and the Telnet server from the sources of the distribution with a small patch, kept in ``modules/logins/``. The behaviour seen by the attacker does not change.
 
-- **Exact values**: what the attacker typed is kept as is, up to 128 bytes. Unprintable characters are shown escaped (``\x1b``), and an empty password is recorded as empty.
+- **Exact values**: what the attacker typed is kept as is, up to 128 bytes over SSH, Telnet and FTP. Unprintable characters are shown escaped (``\x1b``), and an empty password is recorded as empty.
 - **No forged entries**: the values are encoded in the raw logs, so a username or password that imitates a log line cannot create a false event.
 - **Where they appear**: in the insights, the attacker's profile, the search and its JSON export, and the evidence of the campaigns.
 - **Where they never appear**: in the :doc:`integration API <api>`, the STIX exports, the :doc:`notifications` and :doc:`Inspektor <inspektor>`.
@@ -272,11 +281,44 @@ To keep the usernames without the passwords, add this line to ``sensor/.env`` an
 
    RECORD_PASSWORDS=no
 
+The bodies of the web requests are then left out too, because they can hold a password.
+
 The setting is specific to each sensor. Passwords already recorded stay until they expire.
 
 .. note::
 
    Attackers sometimes try passwords stolen from real people. Depending on your country and organization, recording them may require a legal basis: check before you deploy, or turn the recording off.
+
+.. _file-capture:
+
+Dropped Files
+-------------
+
+Each file that an attacker leaves on the ``ssh``, ``telnet`` or ``ftp`` decoy gives an event, whether it was uploaded, copied with ``scp`` or ``sftp``, or written from the shell:
+
+.. code-block:: json
+
+   {
+     "protocol": "ssh",
+     "ip": "203.0.113.7",
+     "action": "File dropped",
+     "kind": "file",
+     "path": "/tmp/kworkerd",
+     "user": "guest",
+     "sha256": "5f9162ab3ab2c8c338e1ed653aedc3044f597a071e6550683db1f398db82840d",
+     "size": 461192,
+     "file_type": "elf-aarch64"
+   }
+
+- **Only the description leaves the sensor**: name, size, type and SHA-256. The files themselves are never sent to the manager. Files dropped over SSH and Telnet disappear when their container restarts. Those uploaded over FTP stay in ``modules/ftp/server/``: treat them as malware.
+- **File type**: read from the content, not from the name: ``elf-x86_64``, ``elf-arm``, ``elf-mips``…, ``script``, ``pe``, ``php``, archives, ``text``…
+- **Detection**: a program or a script raises MLS030 (critical). The attackers that drop the same file, whatever its name, are linked in a :ref:`campaign <campaigns>`. Search for one with ``sha256:<hash>``.
+- **Nothing shows inside the decoy**: the files are read from another container, without changing their access time.
+- **What is left out**: empty files, the shell history, and copies of the programs that the decoy ships (``cp /bin/sh /tmp/x``).
+
+**Who dropped it.** All the visitors of a decoy share the same account, so the sensor looks for proof, in this order: the log of the FTP or SFTP transfer, a command that names the file, then the only address connected at that time. Without any proof, **no event is sent**: the file stays in ``files/files.log`` on the sensor, and the daemon log says how many files had no certain author.
+
+**Limits.** A sensor identifies up to 240 files per minute for each decoy. During a flood, the files above that number are not recorded and the log of ``melissae_guard`` says so. The CVE decoys are not covered.
 
 Web
 ---
@@ -288,26 +330,64 @@ Web
    * - Type
      - Image
      - Container
-   * - Proxy
+   * - Web server
      - nginx:1
      - melissae_proxy
-   * - Web server
-     - httpd:2.4-alpine
-     - melissae_apache1, melissae_apache2
+   * - Sign-in service
+     - python:3.13-slim (built locally)
+     - melissae_web
 
 .. code-block:: json
 
-   {
-     "protocol": "http",
-     "ip": "203.0.113.7",
-     "action": "GET",
-     "path": "/wp-login.php",
-     "user-agent": "Mozilla/5.0"
-   }
+   [
+     {"protocol": "http", "ip": "203.0.113.7", "action": "GET", "path": "/wp-login.php", "status": 404, "user-agent": "Mozilla/5.0"},
+     {"protocol": "http", "ip": "203.0.113.7", "action": "POST", "path": "/cgi-bin/luci", "status": 404, "body": "cmd=id"},
+     {"protocol": "http", "ip": "203.0.113.7", "action": "Login failed", "path": "/login", "status": 200, "user": "admin", "password": "admin123"},
+     {"protocol": "http", "ip": "203.0.113.7", "action": "GET", "path": "/.env", "status": 200, "kind": "lure", "bait": "svc-deploy417"}
+   ]
 
-- The proxy and web server configuration lives in ``modules/web/conf``. The proxy keeps nginx's stock behaviour: its own error pages and ``405`` for unsupported methods.
+- nginx serves the site by itself, with its stock behaviour: its own error pages and ``405`` for unsupported methods. Its configuration lives in ``modules/web/conf``.
+- **Request bodies** are recorded in ``body``, whatever the path. They are shown in the search and its JSON export, never in the integration API, the STIX exports, the alerts or Inspektor.
+- **Sign-in page**: a sensor whose ``WEB_SITE`` is ``portal`` shows a sign-in form that works. It refuses every account, bait account included, with the same answer and the same delay. Each attempt is recorded as a login (see :ref:`password-capture`), and five within five minutes raise MLS031. The container behind it has no outbound access.
 - Every request is recorded, whatever its method. A line that is not valid HTTP (a TLS handshake or a binary probe sent to port 80, for example) is recorded with the action ``INVALID`` and its raw content in ``path``.
-- The Apache sites serve ``sensor/persona/web/``, written from the persona (``WEB_SITE``, ``WEB_BRAND``). To expose your own website, replace the files in that folder: they are kept until the next ``persona rotate``.
+- The site is the content of ``sensor/persona/web/``, written from the persona (``WEB_SITE``, ``WEB_BRAND``, ``WEB_LURE``). To expose your own website, replace the files in that folder: they are kept until the next ``persona rotate``. Set ``WEB_LURE=none`` if the secrets file does not suit your site.
+
+.. _web-lure:
+
+Leaked Secrets File
+^^^^^^^^^^^^^^^^^^^
+
+Scanners look for configuration files left on web servers. The web decoy leaves **one** within their reach, and the :ref:`bait account <bait-account>` is inside:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 45 40
+
+   * - ``WEB_LURE``
+     - What is exposed
+     - Drawn for the sites
+   * - ``env``
+     - The ``/.env`` file of an application
+     - ``maintenance``, ``coming-soon``, ``portal``
+   * - ``git``
+     - The ``/.git/`` folder of the site: a complete repository that tools such as git-dumper rebuild. The account is in the address of the remote (``/.git/config``)
+     - ``nginx-welcome``, ``maintenance``, ``coming-soon``
+   * - ``mcp``
+     - The configuration of an AI coding tool (``mcp.json``), which gives access to the server
+     - ``coming-soon``
+   * - ``none``
+     - Nothing
+     - Never drawn: set it by hand
+
+A sensor that exposed everything at once would look like a trap, so the other files answer ``404``. For the same reason:
+
+- the content is drawn for each sensor, and dated like an old site;
+- every visitor gets the same content, so comparing two connections shows nothing;
+- it holds no cloud or payment key: anyone can test such a key with its provider and see that it is false. The only secret that works is the bait account.
+
+A request that gets the file has ``kind: lure`` and raises MLS032. Automated scanners do this all day long, so the score is moderate: what matters is the login that may follow, which raises MLS028.
+
+To change it, edit ``WEB_LURE`` in ``sensor/.env``, then run ``start``.
 
 SSH
 ---
@@ -362,7 +442,7 @@ FTP
 
 - Each transfer produces **one event** with its outcome: ``PUT /file (N bytes)`` or ``GET /file (N bytes)`` when it succeeds, ``(failed)`` when the server refuses it, and ``(refused)`` when the client never opened the data connection. Other commands are logged as ``LIST``, ``CD``, ``MKDIR``, ``RMDIR``, ``DELETE``, ``RENAME FROM`` / ``RENAME TO``, ``SITE``…
 - Commands typed after a login are not counted as credential attempts.
-- The folder shared with the container is ``modules/ftp/server``: uploaded files land in ``modules/ftp/server/<FTP_USER>/``, which git ignores. The base configuration is ``modules/ftp/conf/vsftpd.conf``.
+- The folder shared with the container is ``modules/ftp/server``: uploaded files land in ``modules/ftp/server/<FTP_USER>/``, which git ignores. Each one is identified: see :ref:`file-capture`. The base configuration is ``modules/ftp/conf/vsftpd.conf``.
 - The account comes from the persona (``FTP_USER`` / ``FTP_PASSWORD``) and is created when the container starts. No account is built into the image.
 - Both **active** (``PORT``) and **passive** (``PASV``) modes work. Passive mode uses the persona's port range (``FTP_PASV_MIN``–``FTP_PASV_MAX``), published by the container: open it in the sensor's firewall, and set ``FTP_PASV_ADDRESS`` behind NAT (see :ref:`sensor-persona`).
 
@@ -509,17 +589,20 @@ Then look for ``protocol:mcp`` in the search, and for MLS027 in the alerts.
 Bait Account
 ^^^^^^^^^^^^
 
-Each sensor draws a **bait account** (``BAIT_USER`` / ``BAIT_PASSWORD``) that exists nowhere else. The ``mcp`` decoy gives it away: ``inventory.ini`` contains the user name and the password, and ``list_servers`` the user name only.
+Each sensor draws a **bait account** (``BAIT_USER`` / ``BAIT_PASSWORD``) that exists nowhere else. Two decoys give it away:
 
-The ``ssh`` and ``telnet`` decoys **of the same sensor** accept it and open a shell. Enable at least one of them next to ``mcp``:
+- ``http``, in its :ref:`secrets file <web-lure>`;
+- ``mcp``: ``inventory.ini`` contains the user name and the password, and ``list_servers`` the user name only.
+
+The ``ssh`` and ``telnet`` decoys **of the same sensor** accept it and open a shell. Enable at least one of them next to ``http`` or ``mcp``:
 
 .. code-block:: text
 
-   sensor:my-sensor [0 active] > enable mcp ssh
+   sensor:my-sensor [0 active] > enable http mcp ssh
    sensor:my-sensor [0 active] > start
 
-- Every login attempt with this user name over SSH, Telnet or FTP is recorded with ``kind: bait``, accepted or not, and raises MLS028. Brute-force lists do not contain such a name: the attacker almost certainly read the decoy, or got the account from someone who did.
-- The attacker's profile shows when the account was read and used. When a single address read it and another one uses it, both are linked in a :ref:`campaign <campaigns>`. When several had read it, it only counts as a supporting link.
+- Every login attempt with this user name over SSH, Telnet, FTP or the web sign-in page is recorded with ``kind: bait``, accepted or not, and raises MLS028. Brute-force lists do not contain such a name: the attacker almost certainly read the decoy, or got the account from someone who did.
+- The attacker's profile shows when the account was read and used. When a single address read it and another one uses it, both are linked in a :ref:`campaign <campaigns>`. When two to five had read it, it only counts as a supporting link. Beyond five it links nobody: too many scanners have it.
 - To find every address that read or used it, search for ``bait:svc-deploy417``. ``kind:bait`` only finds its use.
 - The password is treated like the others: see :ref:`password-capture`.
 

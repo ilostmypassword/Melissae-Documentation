@@ -345,7 +345,20 @@ It takes no parameter. It returns the fields of ``/threats``, plus what the atta
      "modbus_writes": 0,
      "mqtt": [],
      "agent_clues": [],
-     "bait": []
+     "bait": [],
+     "files": [
+       {
+         "sha256": "5f9162ab3ab2c8c338e1ed653aedc3044f597a071e6550683db1f398db82840d",
+         "size": 461192,
+         "type": "elf-aarch64",
+         "paths": ["/tmp/kworkerd"],
+         "protocols": ["ssh"],
+         "drops": 2,
+         "first_seen": "2026-12-22T19:49:02.114210Z",
+         "last_seen": "2026-12-22T19:51:30.402114Z",
+         "other_ips": 3
+       }
+     ]
    }
 
 .. list-table::
@@ -371,7 +384,9 @@ It takes no parameter. It returns the fields of ``/threats``, plus what the atta
    * - ``agent_clues``
      - Clues that the client is an AI agent, each with a ``label``, the ``evidence`` and ``first_seen``. They prove nothing on their own and do not change the score (see :ref:`agent-clues`)
    * - ``bait``
-     - Use of the :ref:`bait account <bait-account>`: ``user``, ``read_at`` and ``used_at`` (``null`` when it did not happen), and the ``protocols`` it was used on. The password is only visible in the dashboard
+     - Use of the :ref:`bait account <bait-account>`: ``user``, ``read_at`` and ``used_at`` (``null`` when it did not happen), the decoy it was ``read_on`` (``http`` or ``mcp``), and the ``protocols`` it was used on. The password is only visible in the dashboard
+   * - ``files``
+     - :ref:`Files dropped <file-capture>` by the attacker, most recent first: SHA-256, size, type, paths, number of ``drops``, and number of ``other_ips`` that dropped the same file
 
 ``credentials``, ``http``, ``ftp_files``, ``modbus_writes`` and ``mqtt`` cover the 5,000 most recent events of the attacker.
 

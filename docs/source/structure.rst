@@ -47,14 +47,17 @@ Project Structure
    │   ├── melissae-firewall.sh          # Egress firewall of the shell honeypots
    │   ├── docker-compose.yml            # Honeypot containers
    │   ├── persona.py                    # Draws the sensor's decoy identity
+   │   ├── lures.py                      # Writes the secrets file of the web decoy
+   │   ├── guard/                        # Bounds the logs and identifies the dropped files
    │   └── daemon/                       # Sensor daemon
    │       ├── sensor_daemon.py          # Push daemon (buffer, mTLS, health and command endpoint)
    │       ├── log_parser.py             # Log parsing engine
+   │       ├── file_drops.py             # Finds who dropped each file
    │       ├── rekey_state.py            # Keeps the parser offsets when log folders move
    │       ├── config.yml                # Configuration template
    │       └── requirements.txt
    ├── modules/                          # Honeypot module definitions
-   │   ├── web/                          # HTTP (Nginx proxy + Apache)
+   │   ├── web/                          # HTTP (nginx site + sign-in service)
    │   ├── ssh/                          # SSH honeypot
    │   ├── ftp/                          # FTP honeypot (Debian + vsftpd)
    │   ├── modbus/                       # Modbus/ICS honeypot
@@ -68,11 +71,11 @@ Project Structure
    │       ├── CVE-2026-24061/           # Telnet authentication bypass
    │       ├── CVE-2021-41773/           # Apache path traversal + CGI command execution
    │       └── CVE-2025-55182/           # React2Shell (Next.js decoy)
-   ├── rules/                            # YAML detection rules (MLS001 … MLS029)
+   ├── rules/                            # YAML detection rules (MLS001 … MLS032)
    ├── tests/                            # Automated tests, sample logs and rule events (run.sh)
    ├── docs/                             # Logo and screenshots of the README
    ├── CONTRIBUTING.md
    ├── SECURITY.md
    └── README.md
 
-Created at runtime on a sensor (not in the repository): ``sensor/config/config.yml``, ``sensor/certs/`` (sensor certificate and key), ``sensor/.env`` (the persona, mode 600), ``sensor/persona/web/`` (the page served by the web module), ``sensor/logs`` (a link to the persona's ``LOGS_ROOT``, which holds the raw honeypot logs: one folder per module, ``telnetd/``, ``httpd/`` and ``nextjs/`` for the CVE decoys) and ``sensor/data/`` (SQLite buffer, parser state, and any damaged buffer that was set aside).
+Created at runtime on a sensor (not in the repository): ``sensor/config/config.yml``, ``sensor/certs/`` (sensor certificate and key), ``sensor/.env`` (the persona, mode 600), ``sensor/persona/`` (the site served by the web module, its nginx settings, and the list of its lure files), ``sensor/logs`` (a link to the persona's ``LOGS_ROOT``, which holds the raw honeypot logs: one folder per module, ``files/`` for the dropped files, ``telnetd/``, ``httpd/`` and ``nextjs/`` for the CVE decoys) and ``sensor/data/`` (SQLite buffer, parser state, and any damaged buffer that was set aside).

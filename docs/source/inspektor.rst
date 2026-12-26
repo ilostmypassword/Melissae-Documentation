@@ -72,7 +72,7 @@ easy to audit and tune:
    prompts/system.md  ──indexes──▶  skills/*.md  ──point to──▶  tool calls
 
 - **System prompt** (``prompts/system.md``) — carries the full Melissae framework
-  context (architecture, data model, scoring and verdicts, the catalog of the 29
+  context (architecture, data model, scoring and verdicts, the catalog of the 32
   detection rules, campaigns), the security rules, the tone and output rules, and a
   compact **skill index**. Answers only use the Markdown the PDF export renders:
   ``##`` and ``###`` headings, flat lists, tables, bold and inline code.
@@ -129,14 +129,14 @@ procedure on demand. The eleven tools are ``get_global_stats``, ``list_threats``
 ``get_sensors``, ``get_log_overview``, ``list_campaigns``, ``get_campaign`` and
 ``get_skill``.
 
-Inspektor can search the :ref:`bait account <bait-account>` and the name declared
-by an MCP client. It reports the clues that an attacker is an AI agent as clues,
+Inspektor can search the :ref:`bait account <bait-account>`, the SHA-256 and type
+of the :ref:`dropped files <file-capture>`, and the name declared by an MCP client. It reports the clues that an attacker is an AI agent as clues,
 never as proof.
 
 Two things are kept from it, or marked:
 
-- **Passwords**: Inspektor sees the usernames tried, never the passwords. They are
-  removed before the data is sent to the model.
+- **Passwords**: Inspektor sees the usernames tried, never the passwords nor the
+  bodies of the web requests. They are removed before the data is sent to the model.
 - **Trusted addresses**: the logs of your :ref:`trusted addresses <trusted-ips>` are
   marked as yours, so Inspektor does not report your own scanner as an attacker.
 

@@ -82,7 +82,7 @@ Only ``id`` and ``mql`` are required. A missing or invalid ``severity``, ``lookb
 Built-in Rules
 --------------
 
-Twenty-nine rules ship with v2.15:
+Thirty-two rules ship with v2.16:
 
 .. list-table::
    :header-rows: 1
@@ -232,12 +232,27 @@ Twenty-nine rules ship with v2.15:
      - Bait account used (``kind:bait``)
      - critical
      - 90
-     - Login attempt, accepted or not, with an account that only the MCP decoy gives away (see :ref:`bait-account`)
+     - Login attempt, accepted or not, with an account that only the web and MCP decoys give away (see :ref:`bait-account`)
    * - MLS029
      - Search for AI tool configuration files (``mcp.json``, ``/.cursor/``, ``/.claude/``, ``claude_desktop_config.json``…)
      - medium
      - 20
      - These files often hold access keys and the address of internal tools
+   * - MLS030
+     - Executable file dropped (``kind:file`` with a program or a script)
+     - critical
+     - 80
+     - Over FTP, SSH or Telnet. The alert holds the SHA-256 of the file (see :ref:`file-capture`)
+   * - MLS031
+     - Web login brute-force (≥ 5 refused sign-in attempts in 5 minutes)
+     - medium
+     - 30
+     - Only on the sensors whose site is ``portal``
+   * - MLS032
+     - Lure file downloaded (``kind:lure``)
+     - medium
+     - 30
+     - The client got the :ref:`secrets file <web-lure>` of the web decoy. Scanners do it all day: a login with the account inside raises MLS028
 
 MLS019 to MLS023 carry the ``agentic-framework`` tag: they cover the techniques documented for offensive frameworks driven by AI agents. Only MLS019 points to a named framework, ARTEX. The campaigns use these tags for their :ref:`attribution <campaign-attribution>`.
 
@@ -316,9 +331,9 @@ Attackers rarely work alone: a botnet spreads the same dropper from hundreds of 
    * - Strength
      - Traits
    * - Strong
-     - Same payload host, same payload URL, same exfiltration URL, same uploaded FTP file (name and size), identical shell command sequence (at least four distinct commands in a session), :ref:`bait account <bait-account>` used by one address after a single other one had read it on the same sensor.
+     - Same payload host, same payload URL, same exfiltration URL, same :ref:`dropped file <file-capture>` (SHA-256, from 64 bytes), same uploaded FTP file (name and size, when its SHA-256 is unknown), identical shell command sequence (at least four distinct commands in a session), :ref:`bait account <bait-account>` used by one address after a single other one had read it on the same sensor.
    * - Supporting
-     - Same normalized shell command, user agent, credential dictionary (the set of usernames tried), username and password pair, set of HTTP paths, FTP upload (name only), MQTT topic, exfiltration endpoint, LLM API contacted, MCP client name, IP referenced in commands, or bait account used after several other addresses had read it.
+     - Same normalized shell command, user agent, credential dictionary (the set of usernames tried), username and password pair, set of HTTP paths, FTP upload (name only), MQTT topic, exfiltration endpoint, LLM API contacted, MCP client name, IP referenced in commands, or bait account used after two to five other addresses had read it.
    * - Weak
      - Same single username, single HTTP path, network block (``/24`` in IPv4, ``/48`` in IPv6), or request rhythm.
 
@@ -385,7 +400,7 @@ Melissae Query Language (MQL)
 
 MQL is the small DSL used both by the dashboard search bar and by the ``mql`` field of each rule. Supported features:
 
-- Field-scoped terms: ``protocol:ssh``, ``action:"Login failed"``, ``ip:203.0.113.7``, ``port:22``, ``user:root``, ``password:raspberry``, ``user-agent:nmap``, ``path:/admin``, ``status:200``, ``kind:command``, ``cve:CVE-2026-24061``, ``client:claude-code``, ``bait:svc-deploy417``, ``hour:14``, ``date:2026-12-18``, ``sensor:my-sensor``.
+- Field-scoped terms: ``protocol:ssh``, ``action:"Login failed"``, ``ip:203.0.113.7``, ``port:22``, ``user:root``, ``password:raspberry``, ``user-agent:nmap``, ``path:/admin``, ``status:200``, ``kind:command``, ``cve:CVE-2026-24061``, ``client:claude-code``, ``bait:svc-deploy417``, ``body:passwd``, ``sha256:5f9162ab``, ``file_type:elf``, ``hour:14``, ``date:2026-12-18``, ``sensor:my-sensor``.
 - Values match as **case-insensitive substrings**: ``action:fail`` matches ``Login failed``, ``cve:CVE`` matches every CVE event, ``status:20`` matches 200 and 204. ``hour`` matches the hour only (``hour:14`` is 14:00–14:59). A complete IP address matches exactly: ``ip:10.0.0.1`` does not match ``10.0.0.12``.
 - ``hour`` accepts one or two digits: ``hour:9`` and ``hour:09`` are the same.
 - An unknown field name is searched as free text, and a field without a value (``user:``) matches nothing.
@@ -404,6 +419,8 @@ Examples
    cve:CVE-2021-41773 AND status:200 AND NOT path:/cgi-bin/
    protocol:mcp AND kind:command
    kind:bait
+   kind:file AND file_type:elf
+   protocol:http AND body:wget
    protocol:modbus AND action:write
    user:root AND password:"admin 123"
    user:nmap OR path:nmap OR user-agent:nmap
