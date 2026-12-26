@@ -9,9 +9,9 @@ Welcome to Melissae's documentation !
 
 .. raw:: html
 
-   <video controls muted playsinline preload="metadata" poster="_static/melissae-2.15.jpg" aria-label="Melissae v2.15 in one minute" style="display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; margin: 1.5rem 0">
-     <source src="_static/melissae-2.15.mp4" type="video/mp4">
-     <a href="_static/melissae-2.15.mp4">Watch Melissae v2.15 in one minute</a>
+   <video controls muted playsinline preload="metadata" poster="_static/melissae-2.16.jpg" aria-label="Melissae v2.16 in one minute" style="display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; margin: 1.5rem 0">
+     <source src="_static/melissae-2.16.mp4" type="video/mp4">
+     <a href="_static/melissae-2.16.mp4">Watch Melissae v2.16 in one minute</a>
    </video>
 
 Check out the :doc:`getting-started` section to begin deploying your honeypot fleet.
