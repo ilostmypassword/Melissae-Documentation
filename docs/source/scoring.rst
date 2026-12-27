@@ -1,7 +1,7 @@
 Scoring & Alerting
 ==================
 
-Melissae scores attackers with a **rule-based alerting engine**. Detection logic lives in declarative YAML rules under ``rules/``, and each observed IP's verdict is computed by summing, for every matching rule, a **base severity plus a logarithmic boost on the number of alerts emitted by that rule** over a rolling 90-day window, capped at 100. The logarithmic growth keeps the *Suspicious* band reachable and prevents a single repeating low-severity rule from collapsing instantly into *Malicious*.
+Melissae scores attackers with a **rule-based alerting engine**. Detection logic lives in declarative YAML rules under ``rules/``, and each observed IP's verdict is computed by summing, for every matching rule, the **score of the rule plus a bonus on the number of alerts emitted by that rule** over a rolling 90-day window, capped at 100. The bonus grows slowly, and it stops at 15 points for ``low`` and ``medium`` rules: a scan that obtained nothing does not look like a break-in because it was repeated a thousand times.
 
 Scale & Verdicts
 -----------------
@@ -35,16 +35,17 @@ Each rule is a YAML file under ``rules/`` (one file per rule, named ``MLSxxx.yml
    id: MLS008
    name: SSH brute-force attempt
    description: >
-     Multiple SSH authentication failures from the same IP within a short
-     window. Indicates credential-stuffing or brute-force activity.
+     Several SSH login failures from the same IP within 5 minutes. Indicates
+     credential stuffing or brute force, even when it is slowed down.
+   category: [ssh]
    severity: high
    enabled: true
    schedule: "*/1 * * * *"
-   lookback: 1m
-   mql: 'protocol:ssh AND action:Failed AND NOT kind:command'
+   lookback: 5m
+   mql: 'protocol:ssh AND action:"Login failed" AND NOT kind:command'
    group_by: ip
    threshold: 3
-   score: 40
+   score: 35
    tags: [brute-force, credential-access]
    mitre: [T1110]
 
@@ -58,8 +59,10 @@ Each rule is a YAML file under ``rules/`` (one file per rule, named ``MLSxxx.yml
      - Stable rule identifier (e.g. ``MLS008``).
    * - ``name`` / ``description``
      - Human-readable label and longer explanation surfaced in the dashboard.
+   * - ``category``
+     - Decoys that the rule watches, by module name: ``[ssh]``, ``[mysql, redis]``. The dashboard shows them and filters on them (see :ref:`rules-by-decoy`). This field only describes the rule: what it matches depends on ``mql`` alone.
    * - ``severity``
-     - One of ``low``, ``medium``, ``high``, ``critical``. Drives UI styling and filtering.
+     - One of ``low``, ``medium``, ``high``, ``critical``. Drives UI styling and filtering, and limits the bonus described in :ref:`how-scoring-works`.
    * - ``enabled``
      - Boolean; disabled rules are loaded but never evaluated. ``no``, ``off`` and quoted values (``"false"``) work too.
    * - ``schedule``
@@ -73,16 +76,16 @@ Each rule is a YAML file under ``rules/`` (one file per rule, named ``MLSxxx.yml
    * - ``threshold``
      - Minimum number of matching events required to emit an alert. They must all fall within one ``lookback`` window.
    * - ``score``
-     - Points contributed to the per-IP verdict when the rule fires.
+     - Points contributed to the per-IP verdict when the rule fires. It follows the severity (see :ref:`authoring-rules`).
    * - ``tags`` / ``mitre``
      - Free-form tags and MITRE ATT&CK technique IDs for classification.
 
-Only ``id`` and ``mql`` are required. A missing or invalid ``severity``, ``lookback``, ``threshold`` or ``score`` is replaced by its default (``medium``, ``5m``, ``1`` and ``10``). ``lookback`` is limited to 3650 days and ``score`` to 100.
+Only ``id`` and ``mql`` are required. A missing or invalid ``severity``, ``lookback``, ``threshold`` or ``score`` is replaced by its default (``medium``, ``5m``, ``1`` and ``10``). ``lookback`` is limited to 3650 days and ``score`` to 100. A rule without ``category`` works too: the dashboard shows a dash.
 
 Built-in Rules
 --------------
 
-Thirty-seven rules ship with v2.17:
+Fifty-two rules ship with v2.17. For the ones that watch a given decoy, see :ref:`rules-by-decoy`.
 
 .. list-table::
    :header-rows: 1
@@ -101,25 +104,25 @@ Thirty-seven rules ship with v2.17:
    * - MLS002
      - FTP brute-force (``protocol:ftp AND action:"Login failed"``)
      - high
-     - 30
+     - 35
      - ≥5 failures / 5 min
    * - MLS003
-     - Malicious FTP file activity (LIST / PUT / GET / DELETE / RMDIR)
+     - Malicious FTP file activity (``PUT``, ``GET``, ``DELETE``, ``RENAME``, ``MKDIR``, ``RMDIR``, ``SITE``)
      - critical
      - 70
-     - Hands-on activity after login
+     - Hands-on activity after login, refused attempts included. Listing a folder is left out
    * - MLS004
      - Successful FTP login
      - critical
      - 70
      - Any success on the honeypot
    * - MLS005
-     - HTTP request burst / web scanning (static assets and commands filtered out, ``.json``, ``.jsp`` and ``.jsf`` paths counted)
+     - HTTP request burst / web scanning
      - low
-     - 10
-     - ≥15 requests / 3 min
+     - 5
+     - ≥15 requests / 3 min. The static files that the site really has, the commands and the sign-in attempts are not counted
    * - MLS006
-     - HTTP probing of sensitive paths (``/wp-admin``, ``/.git``, ``/.env``, ``/cgi-bin``…)
+     - HTTP probing of sensitive paths (``/wp-admin``, ``/.git``, ``/.env``, ``/actuator``…) or of products known for their flaws (routers, VPN gateways, PHPUnit, Solr, Docker, Exchange…)
      - medium
      - 15
      - ≥3 hits / 3 min
@@ -127,17 +130,17 @@ Thirty-seven rules ship with v2.17:
      - Modbus write operation (ICS tampering)
      - high
      - 45
-     - Any write attempt
+     - Any write request, including the functions 21, 22 and 23, which the decoy does not answer
    * - MLS008
-     - SSH brute-force (``protocol:ssh AND action:Failed AND NOT kind:command``)
+     - SSH brute-force (``protocol:ssh AND action:"Login failed" AND NOT kind:command``)
      - high
-     - 40
-     - ≥3 failures / 1 min
+     - 35
+     - ≥3 failures / 5 min
    * - MLS009
-     - Post-compromise SSH command (``wget``, ``curl``, ``chmod``, ``crontab``…)
+     - Post-compromise SSH command (``wget``, ``curl``, ``chmod``, ``uname``, ``/etc/passwd``…)
      - critical
      - 70
-     - Hands-on-keyboard activity
+     - Reconnaissance or download, by hand or by a bot. What often comes next has its own rules (MLS038 to MLS044)
    * - MLS010
      - Successful SSH login
      - critical
@@ -146,13 +149,13 @@ Thirty-seven rules ship with v2.17:
    * - MLS011
      - Successful Telnet login
      - critical
-     - 60
-     - Deprecated protocol, IoT-botnet signal
+     - 70
+     - Deprecated protocol, IoT-botnet signal. The root login of the ``cve-2026-24061`` decoy is left to MLS001
    * - MLS012
-     - Nmap scan (``user:nmap OR path:nmap OR user-agent:nmap``)
+     - Nmap scan
      - low
      - 5
-     - Nmap named in a username, an HTTP path or a user agent, on any protocol
+     - Nmap named in a username, an HTTP path or a user agent, on any protocol. It says which tool is used, not that an attack succeeded
    * - MLS013
      - Telnet brute-force
      - high
@@ -162,12 +165,12 @@ Thirty-seven rules ship with v2.17:
      - MQTT publish or wildcard subscription
      - high
      - 40
-     - Message tampering or topic enumeration
+     - Message tampering or topic enumeration. The status of the broker (``$SYS``) is left out
    * - MLS015
-     - Post-compromise Telnet command (``wget``, ``tftp``, ``busybox``, ``/proc/cpuinfo``…)
+     - Post-compromise Telnet command (same list as MLS009)
      - critical
      - 70
-     - Hands-on-keyboard activity, typical of IoT botnets
+     - Reconnaissance or download, typical of IoT botnets
    * - MLS016
      - Apache path traversal attempt (CVE-2021-41773 / CVE-2021-42013)
      - high
@@ -197,7 +200,7 @@ Thirty-seven rules ship with v2.17:
      - Offensive framework tooling dropped (AdaptixC2, vshell, Sliver, Linux beacons, fscan, GodPotato, Chisel, Ligolo, frp, Stowaway)
      - critical
      - 85
-     - A foothold or a pivot is being set up from the shell
+     - In a command, or in the name of a dropped file. A foothold or a pivot is being set up
    * - MLS022
      - LLM API reached from a honeypot shell (DeepSeek, Zhipu, xAI, Anthropic, OpenAI, Gemini, OpenRouter, ``xcai.pro``)
      - high
@@ -207,7 +210,7 @@ Thirty-seven rules ship with v2.17:
      - SQL injection towards command execution (``general_log``, ``OUTFILE``, ``DUMPFILE``, ``xp_cmdshell``, ``sys_exec``, ``sys_eval``, ``WAITFOR``)
      - high
      - 45
-     - Web request only, matched on the path
+     - Web request only, in its address or its body
    * - MLS024
      - React2Shell exploitation attempt (CVE-2025-55182)
      - high
@@ -219,7 +222,7 @@ Thirty-seven rules ship with v2.17:
      - 85
      - The request carries a system command or server-side JavaScript
    * - MLS026
-     - MCP server discovery (handshake or tool listing)
+     - MCP server discovery (handshake, or list of the tools, resources or prompts)
      - low
      - 10
      - Internet census services do it all day: it says little about the intent
@@ -242,12 +245,12 @@ Thirty-seven rules ship with v2.17:
      - Executable file dropped (``kind:file`` with a program or a script)
      - critical
      - 80
-     - Over FTP, SSH, Telnet or MySQL. The alert holds the SHA-256 of the file (see :ref:`file-capture`)
+     - Over FTP, SSH, Telnet or MySQL. A text file named like a script (``.sh``, ``.py``…) counts too. The alert holds the SHA-256 of the file (see :ref:`file-capture`)
    * - MLS031
      - Web login brute-force (≥ 5 refused sign-in attempts in 5 minutes)
      - medium
      - 30
-     - Only on the sensors whose site is ``portal``
+     - Only on the sensors whose site is ``portal``, ``webmail`` or ``client-area``
    * - MLS032
      - Lure file downloaded (``kind:lure``)
      - medium
@@ -269,7 +272,7 @@ Thirty-seven rules ship with v2.17:
      - 45
      - Redis is open without a password: scanners that only send ``PING`` or ``INFO`` raise nothing
    * - MLS036
-     - Database used to take over the server (``INTO OUTFILE``, ``INTO DUMPFILE``, ``SONAME``, ``CREATE USER``, ``CONFIG SET dir``, ``SLAVEOF``, ``MODULE LOAD``…)
+     - Database used to take over the server (``INTO OUTFILE``, ``INTO DUMPFILE``, ``SONAME``, ``CREATE USER``, ``ALTER USER``, ``CONFIG SET dir``, ``SLAVEOF``, ``MODULE LOAD``, ``ACL SETUSER``…)
      - critical
      - 85
      - Steps known to turn a database into command execution
@@ -278,12 +281,131 @@ Thirty-seven rules ship with v2.17:
      - critical
      - 85
      - Data erased, or a table that asks for a payment
+   * - MLS038
+     - Cryptominer activity (XMRig, cpuminer, Kinsing…, or a mining pool)
+     - critical
+     - 85
+     - In a command, or in the name of a dropped file. Bots that stop the miners of their rivals raise it too
+   * - MLS039
+     - Reverse shell (``/dev/tcp``, ``nc -e``, ``mkfifo``, ``socat``, or a few lines of Python, Perl, PHP or Ruby)
+     - critical
+     - 85
+     - Also when it is hidden in a MySQL query or a Redis key. The decoys have no way out, so the connection fails, but the command holds the address of the attacker
+   * - MLS040
+     - Persistence installed from a shell (SSH key, scheduled task, service, start-up script, account)
+     - critical
+     - 80
+     - In a command, or in the path of a dropped file. For the databases, see MLS036
+   * - MLS041
+     - Traces erased or protection disabled (``history -c``, logs removed, ``iptables -F``, ``setenforce 0``…)
+     - high
+     - 60
+     - What was done before is still in the logs, out of reach of the attacker
+   * - MLS042
+     - Search for a sandbox or a honeypot (``systemd-detect-virt``, ``dmidecode``, ``/.dockerenv``…)
+     - medium
+     - 35
+     - The visitor checks where it has landed before going further
+   * - MLS043
+     - IoT botnet loader (Mirai and its many copies)
+     - critical
+     - 80
+     - A program fetched for each processor (``.mips``, ``.arm7``…) or written byte by byte, or the name of the family
+   * - MLS044
+     - Search for secrets from a shell (SSH private keys, cloud, Kubernetes, Docker and Git accounts, ``.env`` files, wallets…)
+     - high
+     - 60
+     - The attacker wants to go further than this server
+   * - MLS045
+     - Log4Shell attempt (``jndi:``, plain or hidden with nested lookups)
+     - high
+     - 50
+     - In any field, on any protocol. It is sent blindly, so it says nothing about the version of the target
+   * - MLS046
+     - Web path traversal or local file read (``../`` in every spelling, ``/etc/passwd``, ``php://``, ``file://``)
+     - medium
+     - 35
+     - In the address or the body. The two Apache flaws of 2021 have their own rules (MLS016, MLS017)
+   * - MLS047
+     - SQL injection probe (``UNION SELECT``, condition that is always true, time delay, sqlmap…)
+     - medium
+     - 35
+     - In the address, the body or the sign-in form. The steps towards command execution are in MLS023
+   * - MLS048
+     - Command injection in a web request (``wget``, ``busybox``, ``/bin/sh``, ``shell_exec``…)
+     - high
+     - 50
+     - In the address or the body: the way botnets attack routers, cameras and web applications. The commands that the CVE decoys run are in MLS018 and MLS025
+   * - MLS049
+     - Modbus read or identification
+     - low
+     - 5
+     - How a target is studied before any write (MLS007). Census services do it too
+   * - MLS050
+     - MCP tool used against its server (path outside the folder it serves, system file, key, query that writes)
+     - critical
+     - 70
+     - The answers are fictitious and nothing is run on the sensor
+   * - MLS051
+     - MySQL accounts or server files read (``mysql.user``, ``authentication_string``, ``LOAD_FILE``, ``LOAD DATA``)
+     - high
+     - 55
+     - The password hashes are then cracked and tried elsewhere
+   * - MLS052
+     - Redis keys listed or read (``KEYS``, ``SCAN``, ``GET``, ``MONITOR``…)
+     - medium
+     - 30
+     - Census services stop at ``PING`` and ``INFO``
 
 MLS019 to MLS023 carry the ``agentic-framework`` tag: they cover the techniques documented for offensive frameworks driven by AI agents. Only MLS019 points to a named framework, ARTEX. The campaigns use these tags for their :ref:`attribution <campaign-attribution>`.
 
 Rules that match on the ``action`` text of authentication events exclude ``kind:command``: otherwise a command such as ``echo Login successful`` typed in a honeypot shell would look like a login.
 
 The complete set of rules, with exact MQL queries, thresholds, tags and MITRE ATT&CK techniques, is the source of truth in the ``rules/`` directory. It is also exposed by ``GET /api/rules`` and shown in the dashboard (*Alerts › Detection rules*).
+
+.. _rules-by-decoy:
+
+Rules by Decoy
+^^^^^^^^^^^^^^
+
+Each rule names the decoys it watches in its ``category`` field. MLS012, MLS019, MLS020 and MLS045 watch all of them except ``modbus``. The others:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
+
+   * - Decoy
+     - Rules
+   * - ``http``
+     - MLS005, MLS006, MLS023, MLS028, MLS029, MLS031, MLS032, MLS046 to MLS048
+   * - ``ssh``
+     - MLS008 to MLS010, MLS021, MLS022, MLS028, MLS030, MLS038 to MLS044
+   * - ``ftp``
+     - MLS002 to MLS004, MLS021, MLS028, MLS030, MLS038, MLS040, MLS043
+   * - ``telnet``
+     - MLS011, MLS013, MLS015, MLS021, MLS022, MLS028, MLS030, MLS038 to MLS044
+   * - ``modbus``
+     - MLS007, MLS049
+   * - ``mqtt``
+     - MLS014
+   * - ``mcp``
+     - MLS005, MLS006, MLS023, MLS026, MLS027, MLS029, MLS046 to MLS048, MLS050
+   * - ``mysql``
+     - MLS021, MLS028, MLS030, MLS033, MLS034, MLS036 to MLS039, MLS051
+   * - ``redis``
+     - MLS021, MLS028, MLS033, MLS035 to MLS039, MLS052
+   * - ``cve-2026-24061``
+     - MLS001, MLS011, MLS013, MLS015, MLS021, MLS022, MLS028, MLS038 to MLS044
+   * - ``cve-2021-41773``
+     - MLS005, MLS006, MLS016 to MLS018, MLS021 to MLS023, MLS029, MLS038 to MLS044, MLS046 to MLS048
+   * - ``cve-2025-55182``
+     - MLS005, MLS006, MLS021 to MLS025, MLS029, MLS038 to MLS044, MLS046 to MLS048
+
+Three decoys answer web requests besides ``http``: ``mcp``, ``cve-2021-41773`` and ``cve-2025-55182``. An event does not say which of them received the request, so the general rules on web requests cover the four. In the same way, the general rules on Telnet cover ``cve-2026-24061``.
+
+The *Detection rules* tab of the dashboard filters the rules by decoy.
+
+.. _how-scoring-works:
 
 How Scoring Works
 -----------------
@@ -299,7 +421,7 @@ How Scoring Works
 
    .. math::
 
-      \mathrm{contrib}(r) = r.\mathrm{score} + 5 \cdot \log_2(\max(1,\, r.\mathrm{count}))
+      \mathrm{contrib}(r) = r.\mathrm{score} + \min\!\left(\mathrm{limit}(r),\; 5 \cdot \log_2(\max(1,\, r.\mathrm{count}))\right)
 
    and the final verdict score is
 
@@ -307,7 +429,9 @@ How Scoring Works
 
       \mathrm{score}(\mathrm{ip}) = \min\!\left(100,\; \sum_{r \in \text{matched rules}} \mathrm{contrib}(r)\right)
 
-   where ``r.count`` is the number of alerts emitted by rule ``r`` for that IP in the window. This is the IP's **base score**; the campaign boost described below can add to it. The verdict label follows the table above.
+   where ``r.count`` is the number of alerts emitted by rule ``r`` for that IP in the window. The limit is 15 for ``low`` and ``medium`` rules; there is none for the others. So 2 alerts add 5 points, 4 add 10, 8 add 15, and a ``low`` or ``medium`` rule never adds more: on its own, none of the built-in ones can make an address malicious.
+
+   This is the IP's **base score**; the campaign boost described below can add to it. The verdict label follows the table above. The name, severity and score of a rule are the ones of its latest alert for this IP: when a rule changes, the verdicts follow with the next alerts.
 5. The same job also performs a **passive aggregation** over the ``logs`` collection: any IP observed in the logs that has not raised a single alert receives a ``threats`` document with score ``0``, verdict ``benign`` and ``passive: true``. This ensures the dashboard reflects every IP the hive has actually seen, not only the ones that fired a rule.
 6. The dashboard reads ``threats`` (Attackers, map, attacker profiles, with the rules behind each verdict) and ``alerts`` (Alerts queue).
 
@@ -427,6 +551,7 @@ MQL is the small DSL used both by the dashboard search bar and by the ``mql`` fi
 
 - Field-scoped terms: ``protocol:ssh``, ``action:"Login failed"``, ``ip:203.0.113.7``, ``port:22``, ``user:root``, ``password:raspberry``, ``user-agent:nmap``, ``path:/admin``, ``status:200``, ``kind:command``, ``cve:CVE-2026-24061``, ``client:claude-code``, ``bait:svc-deploy417``, ``body:passwd``, ``sha256:5f9162ab``, ``file_type:elf``, ``hour:14``, ``date:2026-12-18``, ``sensor:my-sensor``.
 - Values match as **case-insensitive substrings**: ``action:fail`` matches ``Login failed``, ``cve:CVE`` matches every CVE event, ``status:20`` matches 200 and 204. ``hour`` matches the hour only (``hour:14`` is 14:00–14:59). A complete IP address matches exactly: ``ip:10.0.0.1`` does not match ``10.0.0.12``.
+- **Exact match**: ``field:=value`` matches when the whole field is the value, in upper or lower case. ``action:=id`` finds the command ``id`` and not ``cd hidden``, ``status:=200`` only matches 200. Quotes go after the sign: ``action:="ip a"``.
 - ``hour`` accepts one or two digits: ``hour:9`` and ``hour:09`` are the same.
 - An unknown field name is searched as free text, and a field without a value (``user:``) matches nothing.
 - Free-text terms: bare words match any of the fields above, and the full timestamp.
@@ -439,8 +564,9 @@ Examples
 
 .. code-block:: text
 
-   protocol:ssh AND action:Failed AND NOT kind:command
+   protocol:ssh AND action:"Login failed" AND NOT kind:command
    protocol:telnet AND kind:command AND (action:wget OR action:busybox)
+   protocol:ssh AND kind:command AND action:=id
    cve:CVE-2021-41773 AND status:200 AND NOT path:/cgi-bin/
    protocol:mcp AND kind:command
    protocol:mysql AND action:dumpfile
@@ -452,16 +578,43 @@ Examples
    user:nmap OR path:nmap OR user-agent:nmap
    sensor:dmz-paris-01 AND NOT ip:192.0.2.10
 
+.. _authoring-rules:
+
 Authoring New Rules
 -------------------
 
 To add a new detection:
 
-1. Drop a new ``MLSxxx.yml`` under ``rules/`` with a unique ``id``.
-2. Pick an appropriate ``severity``, ``score``, ``threshold`` and ``lookback``.
-3. Express the matching condition as an ``mql`` query, and check it in the dashboard search first.
-4. Save the file. The rule engine loads ``rules/`` at every run, so the new rule is evaluated within a minute, without restarting anything.
-5. Open *Alerts › Detection rules* and make sure that the rule is not marked *Not evaluated*.
+1. Drop a new ``.yml`` file under ``rules/`` with a unique ``id``. For a rule of your own, choose another prefix than ``MLS`` for both, such as ``ACME001``: the next versions add rules with ``MLS`` numbers, and ``update`` stops when it has to write over a file that you created.
+2. Express the matching condition as an ``mql`` query, and check it in the dashboard search first. Use an :ref:`exact match <mql>` for short values: ``action:id`` also matches ``cd hidden``.
+3. List in ``category`` the decoys that the query can match.
+4. Pick the ``severity`` and the ``score`` in the table below, then the ``threshold`` and the ``lookback``.
+5. Save the file. The rule engine loads ``rules/`` at every run, so the new rule is evaluated within a minute, without restarting anything.
+6. Open *Alerts › Detection rules* and make sure that the rule is not marked *Not evaluated*.
+
+The score follows the severity. The built-in rules keep to this scale:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 15 70
+
+   * - Severity
+     - Score
+     - What it means
+   * - ``low``
+     - 1–10
+     - Seen in ordinary scans. The first alert leaves the address benign
+   * - ``medium``
+     - 15–35
+     - Targeted search, or attempt that cannot succeed here
+   * - ``high``
+     - 35–60
+     - Real attack, or misuse of an open service. The first alert makes the address suspicious, not malicious
+   * - ``critical``
+     - 70–100
+     - The attacker got in or did damage: malicious at once
+
+Give the same score to the same act on two services, and do not count the same requests twice in two rules.
 
 A rule that cannot run is skipped and the other rules keep running. The catalog marks it *Not evaluated* and says why, and so does the output of ``threatIntel.py``:
 
@@ -485,7 +638,3 @@ A rule that cannot run is skipped and the other rules keep running. The catalog 
      - Write a cron expression with five fields, such as ``*/5 * * * *``
 
 Contributions are welcome: see :doc:`contributing`.
-
-.. tip::
-
-   Keep ``score`` values proportional to confidence: high-confidence single-event detections (CVE exploitation, ICS writes) typically warrant 50–70 points, whereas noisy signals (scans, low-volume failures) should stay in the 5–20 range so they only escalate to *Suspicious* / *Malicious* when combined with other rules.

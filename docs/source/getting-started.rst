@@ -406,7 +406,10 @@ Update the manager **before** the sensors: a sensor in 2.17 only answers on port
 - **Memory**: MySQL is the heaviest decoy. Allow about 200 MB of memory for the two databases when idle, up to 1 GB under load.
 - **New persona values**: each sensor draws a MySQL account and the application behind its web site. When the web decoy already exposes an ``.env`` file, the account written in it is taken over, and MySQL accepts it. Run ``persona`` to see them.
 - **The decoys show other details**: the network of the shell honeypots gets new addresses, the ``mcp`` decoy offers its data under other names, and the ``modbus`` decoy becomes one device that no longer changes at each start. This happens once.
-- **Five new rules** (MLS033 to MLS037) apply to the events received from now on. MLS028 also covers the database account of the secrets file, and MLS030 the files written by MySQL.
+- **Twenty new rules** (MLS033 to MLS052) apply to the events received from now on, and several older ones match more precisely. MLS028 also covers the database account of the secrets file, and MLS030 the files written by MySQL.
+- **Scores change**: the bonus of the ``low`` and ``medium`` rules is limited to 15 points, and a few rules weigh more or less than before (see :ref:`how-scoring-works`). An address that only scanned for a long time can go from malicious to suspicious.
+- **Rules of your own**: if some of your files are named ``MLS033.yml`` to ``MLS052.yml``, rename them and change their ``id`` before the ``update``, otherwise it stops (see :ref:`authoring-rules`).
+- **Manager already in 2.17**: the last fifteen rules (MLS038 to MLS052) were added after the first release of this version. If the *Detection rules* tab shows 37 rules, run ``update`` again on the manager. The sensors have nothing to update.
 
 .. _upgrading-to-2-16:
 

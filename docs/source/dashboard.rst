@@ -89,7 +89,7 @@ Keyboard shortcuts (press ``?`` to display them):
 
 |
 
-The **Detection rules** tab lists the 37 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`). A rule that cannot run is marked *Not evaluated*: expand it to read why and which file to fix.
+The **Detection rules** tab lists the 52 rules with the decoys they watch (*Category*), their severity, score, trigger (threshold per group) and the last time they fired. Filter them by decoy, by severity, or by text (id, name, query, tag or MITRE ATT&CK technique). Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`). A rule that cannot run is marked *Not evaluated*: expand it to read why and which file to fix.
 
 Sensors
 -------
@@ -155,7 +155,7 @@ Attacker Profile
 
 The page of a :ref:`trusted address <trusted-ips>` shows the entry of the list that covers it and how to remove it, instead of the verdict and the alerts.
 
-- **Why this verdict**: the rules that matched, with their contribution to the score, and the campaign boost when it applies.
+- **Why this verdict**: the rules that matched, with their contribution to the score (see :ref:`how-scoring-works`), and the campaign boost when it applies.
 - **Activity timeline** and **latest events**.
 - **Alerts** raised by the attacker, with their triage state.
 - **Bait account**: when the attacker read the :ref:`bait account <bait-account>` on the web or MCP decoy, and when and where it was used. Click it to find every address that read or used it. When the attacker used it without reading it, the panel says that another address probably passed it on.
@@ -272,6 +272,7 @@ Search
 The search runs on the server, in the **Melissae Query Language** (the same language as the detection rules, see :ref:`mql`):
 
 - field filters: ``protocol``, ``ip``, ``action``, ``user``, ``password``, ``path``, ``user-agent``, ``status``, ``kind``, ``cve``, ``client``, ``bait``, ``body``, ``sha256``, ``file_type``, ``port``, ``date``, ``hour``, ``sensor``;
+- ``field:=value`` when the whole field must be the value: ``action:=id`` finds the command ``id``, not ``cd hidden``;
 - ``AND`` / ``OR`` / ``NOT`` (also ``and`` / ``or`` / ``!``) with parentheses, and quoted phrases;
 - a **message** under the search bar when the query does not mean what it seems to (unclosed quote, missing term, unknown field, field without a value);
 - **refinement**: expand an event and use *Only* or *Exclude* next to a value to add it to the query;

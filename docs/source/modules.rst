@@ -1,7 +1,7 @@
 Modules
 =======
 
-Every honeypot is a container, so contributors can add new modules easily. v2.17 ships **9 native modules** and **3 CVE decoys**. None is enabled on a new sensor: you choose them with ``enable`` (see :ref:`configuring-modules`). The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host.
+Every honeypot is a container, so contributors can add new modules easily. v2.17 ships **9 native modules** and **3 CVE decoys**. None is enabled on a new sensor: you choose them with ``enable`` (see :ref:`configuring-modules`). The manager runs 3 system containers (plus Inspektor when enabled) and each sensor runs its daemon on the host. The detection rules that watch each module are listed in :ref:`rules-by-decoy`.
 
 .. note::
 
@@ -361,7 +361,7 @@ Each file that an attacker leaves on the ``ssh``, ``telnet``, ``ftp`` or ``mysql
 
 - **Only the description leaves the sensor**: name, size, type and SHA-256. The files themselves are never sent to the manager. Files dropped over SSH, Telnet and MySQL disappear when their container restarts. Those uploaded over FTP stay in ``modules/ftp/server/``: treat them as malware.
 - **File type**: read from the content, not from the name: ``elf-x86_64``, ``elf-arm``, ``elf-mips``…, ``script``, ``pe``, ``php``, archives, ``text``…
-- **Detection**: a program or a script raises MLS030 (critical). The attackers that drop the same file, whatever its name, are linked in a :ref:`campaign <campaigns>`. Search for one with ``sha256:<hash>``.
+- **Detection**: a program or a script raises MLS030 (critical). Its name or its folder can raise others: offensive tooling (MLS021), cryptominer (MLS038), persistence (MLS040), IoT botnet (MLS043). The attackers that drop the same file, whatever its name, are linked in a :ref:`campaign <campaigns>`. Search for one with ``sha256:<hash>``.
 - **Nothing shows inside the decoy**: the files are read from another container, without changing their access time.
 - **What is left out**: empty files, the shell history, and copies of the programs that the decoy ships (``cp /bin/sh /tmp/x``).
 
@@ -522,14 +522,15 @@ Modbus
 
    [
      {"protocol": "modbus", "ip": "203.0.113.7", "action": "Read request - Read Holding Registers"},
-     {"protocol": "modbus", "ip": "203.0.113.7", "action": "Write attempt - Write Multiple Registers"}
+     {"protocol": "modbus", "ip": "203.0.113.7", "action": "Write request - Write Multiple Registers"}
    ]
 
 - **One device per sensor**: a Schneider Electric controller (M340, M580, M221, M241, Premium, Quantum), a Schneider power meter, or a Siemens controller, drawn from ``PERSONA_SEED``. Its model and firmware version stay the same after a restart, as on real hardware.
 - **Identification**: the device answers the standard identification request (function 43) with its vendor, model and version. The Siemens one answers that it does not know this function, as the Modbus server of these controllers does.
 - **Values that live**: many registers are empty, some are fixed settings, and the measures move slowly. A value written by an attacker stays until the restart.
-- Write attempts trigger rule MLS007 (ICS tampering).
 - The decoy serves up to 32 connections per address and 512 in total. The next ones are closed and recorded as ``Connection refused - Too many connections``.
+
+Detection: MLS007 (write request, high) and MLS049 (read or identification, low).
 
 MQTT
 ----
@@ -631,7 +632,7 @@ It listens on port 8000 and answers like a server built with the official Python
 - The other requests (``/``, ``/.env``, a scanner's probe…) are recorded as ordinary ``http`` events.
 - An address can hold 32 connections, out of 128 for the whole decoy. The container has a read-only root filesystem, a reduced set of capabilities and no outbound access.
 
-Detection: MLS026 (discovery of the server, low), MLS027 (tool called, high) and MLS028 (bait account used, critical).
+Detection: MLS026 (discovery of the server, low), MLS027 (tool called, high), MLS050 (tool used against its server, critical) and MLS028 (bait account used, critical).
 
 To check the decoy after enabling it:
 
@@ -679,7 +680,7 @@ Three accounts open it: the weak one (``MYSQL_USER``), the :ref:`bait account <b
 - A login with the right password for a database that no longer exists counts as successful, although the server then refuses the connection.
 - See `What Both Databases Share`_ for the limits and the renewal of the data.
 
-Detection: MLS033 (brute force), MLS034 (login), MLS036 (takeover) and MLS037 (destruction or ransom).
+Detection: MLS033 (brute force), MLS034 (login), MLS051 (accounts or server files read), MLS036 (takeover) and MLS037 (destruction or ransom).
 
 .. _redis-decoy:
 
@@ -713,7 +714,7 @@ A **real Redis server**, open without a password and filled with the cache of th
 - An open Redis accepts **any** password for the user ``default``: a successful login proves nothing there, so no rule is based on it.
 - ``SLAVEOF`` and ``MODULE LOAD`` do not reach the server of the attacker, since the decoy has no outbound access. The command and the address are recorded, not the file that would have followed.
 
-Detection: MLS033 (brute force), MLS035 (data or settings changed), MLS036 (takeover) and MLS037 (destruction).
+Detection: MLS033 (brute force), MLS052 (keys listed or read), MLS035 (data or settings changed), MLS036 (takeover) and MLS037 (destruction).
 
 What Both Databases Share
 ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -797,7 +798,7 @@ CVE-2026-24061: Telnet authentication bypass
      {"protocol": "telnet", "ip": "203.0.113.7", "action": "id", "user": "root", "kind": "command", "cve": "CVE-2026-24061"}
    ]
 
-Failed guesses on the decoy (a root brute force that never used the bypass) are recorded as ordinary Telnet login failures, without the ``cve`` field, and fall under MLS013. Rule MLS001 only fires on an actual exploitation: the passwordless ``Root login successful`` or a command typed in the root shell. The container has a read-only root filesystem, a reduced set of capabilities and tight resource limits.
+Failed guesses on the decoy (a root brute force that never used the bypass) are recorded as ordinary Telnet login failures, without the ``cve`` field, and fall under MLS013. Rule MLS001 only fires on an actual exploitation: the passwordless ``Root login successful`` or a command typed in the root shell. What the command does can raise the rules of the other shells too (MLS038 to MLS044). The container has a read-only root filesystem, a reduced set of capabilities and tight resource limits.
 
 CVE-2021-41773 / CVE-2021-42013: Apache path traversal and CGI command execution
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -830,7 +831,7 @@ The decoy records the request body (up to 8 KB) and the response status. A trave
      {"protocol": "http", "ip": "203.0.113.7", "action": "id", "user": "daemon", "kind": "command", "status": 200, "cve": "CVE-2021-41773"}
    ]
 
-Detection: MLS016 (traversal attempt, high), MLS017 (file disclosed: status 200 outside ``/cgi-bin/``, critical) and MLS018 (command execution, critical). The commands also appear in the attacker's shell session replay.
+Detection: MLS016 (traversal attempt, high), MLS017 (file disclosed: status 200 outside ``/cgi-bin/``, critical) and MLS018 (command execution, critical), then the rules of the other shells for what the command does (MLS038 to MLS044). The commands also appear in the attacker's shell session replay.
 
 To check the decoy after enabling it, use the public proof-of-concept requests from vulhub:
 
@@ -880,6 +881,6 @@ A request that carries the exploit produces an event tagged with the CVE. When i
 - The commands of one request share 10 seconds, and their output is cut at 32 KB. The programs left behind by the attacker are stopped after five minutes without a new command.
 - The other requests to the site are recorded as ordinary HTTP events, without the ``cve`` field.
 
-Detection: MLS024 (exploitation attempt, high) and MLS025 (command execution, critical). The commands also appear in the attacker's shell session replay. To find them, search for ``cve:CVE-2025-55182``.
+Detection: MLS024 (exploitation attempt, high) and MLS025 (command execution, critical), then the rules of the other shells for what the command does (MLS038 to MLS044). The commands also appear in the attacker's shell session replay. To find them, search for ``cve:CVE-2025-55182``.
 
 The container has a read-only root filesystem, a reduced set of capabilities and tight resource limits, without outbound access: an attacker can run commands, but cannot download anything from the Internet.

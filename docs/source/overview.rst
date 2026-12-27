@@ -59,7 +59,7 @@ Each file left on the SSH, Telnet, FTP and MySQL decoys is identified by its SHA
    * - **Overview**
      - Key figures with trends vs the previous 24h (including the number of campaigns), new alerts, live sensor topology and activity charts.
    * - **Alerts**
-     - Keyboard-driven triage queue grouped by rule and source, "new since last visit" filter, bulk acknowledge / resolve with undo, and the read-only catalog of the 37 detection rules.
+     - Keyboard-driven triage queue grouped by rule and source, "new since last visit" filter, bulk acknowledge / resolve with undo, and the read-only catalog of the 52 detection rules, which can be filtered by decoy.
    * - **Attackers**
      - Verdict list with STIX 2.1 export, GeoIP attack map and insights (usernames, passwords and pairs tried, HTTP paths, user agents, countries).
    * - **Attacker profile**
@@ -79,7 +79,7 @@ A sensor and period selector scopes every page, and ``Ctrl+K`` (``⌘+K`` on mac
 
 .. rubric:: Rule-Based Scoring
 
-37 YAML detection rules rate each attacker from 0 to 100 (benign · suspicious · malicious). Every point of a verdict can be traced back to a rule. The addresses you declare as **trusted** (your own scanners, your monitoring) raise no alert and get no score. See :doc:`scoring`.
+52 YAML detection rules, each tied to the decoys it watches, rate each attacker from 0 to 100 (benign · suspicious · malicious). Every point of a verdict can be traced back to a rule. The addresses you declare as **trusted** (your own scanners, your monitoring) raise no alert and get no score. See :doc:`scoring`.
 
 .. rubric:: Campaign Clustering
 
