@@ -372,7 +372,7 @@ It takes no parameter. It returns the fields of ``/threats``, plus what the atta
    * - ``total_events``
      - Number of events still kept in the logs
    * - ``sessions``
-     - One entry per protocol with a shell, plus ``mcp``. ``visits`` is the number of separate visits and ``commands`` the number of commands typed, or of tools called over MCP
+     - One entry per protocol with a shell, plus ``mysql``, ``redis`` and ``mcp``. ``visits`` is the number of separate visits and ``commands`` the number of commands typed, of database queries, or of tools called over MCP
    * - ``credentials``
      - Usernames tried, and whether one of the attempts succeeded. Passwords are only visible in the dashboard
    * - ``iocs``

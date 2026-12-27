@@ -238,6 +238,12 @@ The sensor installer performs the following steps:
         mcp:
           enabled: false
           log_path: "mcp/access.log"
+        mysql:
+          enabled: false
+          log_path: "mysql/access.log"
+        redis:
+          enabled: false
+          log_path: "redis/access.log"
 
    No module is enabled on a new sensor: you choose them in the next step. When you run ``install`` again on a sensor, its enabled modules stay enabled. ``expected_cn`` is the CN of the manager certificate: the sensor only accepts remote commands from it.
 
@@ -245,7 +251,7 @@ The sensor installer performs the following steps:
 
 7. **Egress firewall**: installs an iptables chain that drops every connection opened from the shell honeypots' network (``melissae-sh0``), so an attacker cannot use them to attack other hosts. On systemd hosts, two units are installed: ``melissae-egress.service`` re-applies the firewall at boot, before Docker, and ``melissae-sensor.service`` runs the daemon.
 
-8. **Persona**: draws the decoy identity of this sensor (accounts, hostname, web page, FTP passive ports, logs location) and saves it to ``sensor/.env`` (mode 600). Run ``persona`` to see it. See :ref:`sensor-persona`.
+8. **Persona**: draws the decoy identity of this sensor (accounts, hostname, web page, database, FTP passive ports, logs location) and saves it to ``sensor/.env`` (mode 600). Run ``persona`` to see it. See :ref:`sensor-persona`.
 
 9. **Admin SSH port**: see the warning above. You are asked whether to restart SSH immediately.
 
@@ -262,6 +268,7 @@ No module is enabled on a new sensor. Enable the ones you want before starting i
    sensor:my-sensor [0 active] > list                         # Available modules and their state
    sensor:my-sensor [0 active] > enable ssh ftp telnet http   # Enable several modules at once
    sensor:my-sensor [0 active] > enable mcp                   # Fake MCP server for AI agents
+   sensor:my-sensor [0 active] > enable mysql redis           # Databases
    sensor:my-sensor [0 active] > enable cve-2021-41773        # Enable a CVE decoy
    sensor:my-sensor [0 active] > disable ftp                  # Disable a module
 
@@ -271,7 +278,7 @@ No module is enabled on a new sensor. Enable the ones you want before starting i
 
 .. tip::
 
-   Enable ``ssh`` or ``telnet`` next to ``http`` or ``mcp``: these decoys give away an account that only ``ssh`` and ``telnet`` accept (see :ref:`bait-account`).
+   Enable ``ssh``, ``telnet``, ``mysql`` or ``redis`` next to ``http`` or ``mcp``: these two give away an account that only the other four accept (see :ref:`bait-account`).
 
 .. warning::
 
@@ -381,18 +388,32 @@ Once the first sensor is healthy, these options are worth a minute. Each one is 
 - ``webhook set``: receive the alerts in Discord, Slack or any JSON endpoint (see :doc:`notifications`).
 - ``tokens create <name>``: give another tool read-only access to the attackers and campaigns (see :doc:`api`).
 
-.. _upgrading-to-2-16:
+.. _upgrading-to-2-17:
 
-Upgrading to 2.16
+Upgrading to 2.17
 -----------------
 
-v2.16 updates in place from v2.10 and later:
+v2.17 updates in place from v2.10 and later:
 
 1. On the manager, run ``update`` and accept the restart.
 2. On every sensor, run ``update`` and accept the restart. The images of the decoys are rebuilt, some of them from the sources of the distribution: allow several minutes per sensor, and make sure it has Internet access. The decoys are stopped during the build. The persona, the logs and the buffer are kept.
 3. Leave each console (``exit``) and open it again: the one that ran ``update`` still has the old commands.
 
-Update the manager **before** the sensors. There is nothing to migrate and the sensors do not need to be enrolled again. If you come from an older version than v2.15, read the sections below too: the passwords tried by attackers, for example, are recorded since v2.12. Know what changes:
+Update the manager **before** the sensors: a sensor in 2.17 only answers on port 8444 to a manager in 2.17, or to one that calls from the address written in its settings. Until then, its status and the remote commands may not work, but its events still arrive. There is nothing to migrate and the sensors do not need to be enrolled again. If you come from an older version than v2.16, read the sections below too: the passwords tried by attackers, for example, are recorded since v2.12. Know what changes:
+
+- **Your enabled modules do not change**, and neither do the page of your web decoy and its secrets file. The new decoys stay off until you enable them.
+- **New decoys**: to use the databases, open ports 3306 and 6379 in the sensor's firewall, then run ``enable mysql redis`` and ``start`` once the console is open again (see :ref:`mysql-decoy` and :ref:`redis-decoy`). A sensor that already runs its own MySQL or Redis on these ports cannot use them.
+- **Memory**: MySQL is the heaviest decoy. Allow about 200 MB of memory for the two databases when idle, up to 1 GB under load.
+- **New persona values**: each sensor draws a MySQL account and the application behind its web site. When the web decoy already exposes an ``.env`` file, the account written in it is taken over, and MySQL accepts it. Run ``persona`` to see them.
+- **The decoys show other details**: the network of the shell honeypots gets new addresses, the ``mcp`` decoy offers its data under other names, and the ``modbus`` decoy becomes one device that no longer changes at each start. This happens once.
+- **Five new rules** (MLS033 to MLS037) apply to the events received from now on. MLS028 also covers the database account of the secrets file, and MLS030 the files written by MySQL.
+
+.. _upgrading-to-2-16:
+
+Upgrading to 2.16
+-----------------
+
+These are the changes of v2.16, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-17`, which bring you to the current version directly. Know what changes:
 
 - **Your enabled modules do not change**, and neither does the page of your web decoy.
 - **The web decoy leaves a secrets file** within reach of scanners, with the bait account inside (see :ref:`web-lure`). Run ``persona`` to see which one was drawn. If you expose your own website, or do not want this file, add ``WEB_LURE=none`` to ``sensor/.env`` before the ``update``.
@@ -406,7 +427,7 @@ Update the manager **before** the sensors. There is nothing to migrate and the s
 Upgrading to 2.15
 -----------------
 
-These are the changes of v2.15, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-16`, which bring you to the current version directly. Know what changes:
+These are the changes of v2.15, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-17`, which bring you to the current version directly. Know what changes:
 
 - **Your enabled modules do not change.** The new decoy stays off until you enable it.
 - **New decoy**: to use the MCP server, open port 8000 in the sensor's firewall, then run ``enable mcp`` and ``start mcp`` once the console is open again. Enable ``ssh`` or ``telnet`` on the same sensor too, otherwise the bait account cannot be used (see :ref:`mcp-decoy`).
@@ -421,7 +442,7 @@ These are the changes of v2.15, if you come from an older version. Follow the st
 Upgrading to 2.14
 -----------------
 
-These are the changes of v2.14, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-16`, which bring you to the current version directly. Know what changes:
+These are the changes of v2.14, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-17`, which bring you to the current version directly. Know what changes:
 
 - **Your enabled modules do not change.** Only a new sensor starts without any module.
 - **New decoy**: to use React2Shell, run ``enable cve-2025-55182`` then ``start cve-2025-55182`` once the console is open again. It uses port 80, like ``http``: on a sensor that runs ``http``, first run ``stop http`` and ``disable http``.
@@ -433,7 +454,7 @@ These are the changes of v2.14, if you come from an older version. Follow the st
 Upgrading to 2.13
 -----------------
 
-These are the changes of v2.13, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-16`, which bring you to the current version directly. Know what changes:
+These are the changes of v2.13, if you come from an older version. Follow the steps of :ref:`upgrading-to-2-17`, which bring you to the current version directly. Know what changes:
 
 - **More commands are recorded** by the SSH, Telnet and CVE-2026-24061 decoys: those sent without a terminal (``ssh host 'command'``), scripts sent to the shell, what follows ``sh``, repeated commands, and the one still running when the session ends (see :ref:`command-recording`). Expect more MLS009 and MLS015 alerts, and higher scores for some attackers.
 - **More Telnet attempts are recorded**: the decoys close the connection after one failed login, so that brute-force tools send every password of their list. Up to v2.12.1, the decoys missed most of the passwords tried by tools such as hydra.
@@ -447,7 +468,7 @@ These are the changes of v2.13, if you come from an older version. Follow the st
 Upgrading to 2.12
 -----------------
 
-These are the changes of v2.12, if you come from v2.10 or v2.11. Follow the steps of :ref:`upgrading-to-2-16`, which bring you to the current version directly. Know what changes:
+These are the changes of v2.12, if you come from v2.10 or v2.11. Follow the steps of :ref:`upgrading-to-2-17`, which bring you to the current version directly. Know what changes:
 
 - **Passwords are recorded** by the SSH, Telnet and FTP decoys, as soon as a sensor is updated. To keep only the usernames, add ``RECORD_PASSWORDS=no`` to ``sensor/.env`` before the ``update`` (see :ref:`password-capture`).
 - **Campaigns** can now link attackers that try the same rare username and password pair, so new campaigns can appear.

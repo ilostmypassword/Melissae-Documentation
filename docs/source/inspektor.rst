@@ -72,7 +72,7 @@ easy to audit and tune:
    prompts/system.md  ──indexes──▶  skills/*.md  ──point to──▶  tool calls
 
 - **System prompt** (``prompts/system.md``) — carries the full Melissae framework
-  context (architecture, data model, scoring and verdicts, the catalog of the 32
+  context (architecture, data model, scoring and verdicts, the catalog of the 37
   detection rules, campaigns), the security rules, the tone and output rules, and a
   compact **skill index**. Answers only use the Markdown the PDF export renders:
   ``##`` and ``###`` headings, flat lists, tables, bold and inline code.

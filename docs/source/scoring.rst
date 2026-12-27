@@ -82,7 +82,7 @@ Only ``id`` and ``mql`` are required. A missing or invalid ``severity``, ``lookb
 Built-in Rules
 --------------
 
-Thirty-two rules ship with v2.16:
+Thirty-seven rules ship with v2.17:
 
 .. list-table::
    :header-rows: 1
@@ -232,7 +232,7 @@ Thirty-two rules ship with v2.16:
      - Bait account used (``kind:bait``)
      - critical
      - 90
-     - Login attempt, accepted or not, with an account that only the web and MCP decoys give away (see :ref:`bait-account`)
+     - Login attempt, accepted or not, with an account that only the web and MCP decoys give away, or MySQL login with the database account of the :ref:`secrets file <web-lure>` (see :ref:`bait-account`)
    * - MLS029
      - Search for AI tool configuration files (``mcp.json``, ``/.cursor/``, ``/.claude/``, ``claude_desktop_config.json``…)
      - medium
@@ -242,7 +242,7 @@ Thirty-two rules ship with v2.16:
      - Executable file dropped (``kind:file`` with a program or a script)
      - critical
      - 80
-     - Over FTP, SSH or Telnet. The alert holds the SHA-256 of the file (see :ref:`file-capture`)
+     - Over FTP, SSH, Telnet or MySQL. The alert holds the SHA-256 of the file (see :ref:`file-capture`)
    * - MLS031
      - Web login brute-force (≥ 5 refused sign-in attempts in 5 minutes)
      - medium
@@ -253,6 +253,31 @@ Thirty-two rules ship with v2.16:
      - medium
      - 30
      - The client got the :ref:`secrets file <web-lure>` of the web decoy. Scanners do it all day: a login with the account inside raises MLS028
+   * - MLS033
+     - Database brute-force (MySQL or Redis)
+     - high
+     - 35
+     - ≥5 failures / 5 min
+   * - MLS034
+     - Successful MySQL login
+     - critical
+     - 70
+     - Any success on the honeypot
+   * - MLS035
+     - Redis data or settings changed (``SET``, ``CONFIG SET``, ``EVAL``…)
+     - high
+     - 45
+     - Redis is open without a password: scanners that only send ``PING`` or ``INFO`` raise nothing
+   * - MLS036
+     - Database used to take over the server (``INTO OUTFILE``, ``INTO DUMPFILE``, ``SONAME``, ``CREATE USER``, ``CONFIG SET dir``, ``SLAVEOF``, ``MODULE LOAD``…)
+     - critical
+     - 85
+     - Steps known to turn a database into command execution
+   * - MLS037
+     - Database destroyed or held for ransom (``DROP DATABASE``, ``FLUSHALL``, ransom note…)
+     - critical
+     - 85
+     - Data erased, or a table that asks for a payment
 
 MLS019 to MLS023 carry the ``agentic-framework`` tag: they cover the techniques documented for offensive frameworks driven by AI agents. Only MLS019 points to a named framework, ARTEX. The campaigns use these tags for their :ref:`attribution <campaign-attribution>`.
 
@@ -333,7 +358,7 @@ Attackers rarely work alone: a botnet spreads the same dropper from hundreds of 
    * - Strong
      - Same payload host, same payload URL, same exfiltration URL, same :ref:`dropped file <file-capture>` (SHA-256, from 64 bytes), same uploaded FTP file (name and size, when its SHA-256 is unknown), identical shell command sequence (at least four distinct commands in a session), :ref:`bait account <bait-account>` used by one address after a single other one had read it on the same sensor.
    * - Supporting
-     - Same normalized shell command, user agent, credential dictionary (the set of usernames tried), username and password pair, set of HTTP paths, FTP upload (name only), MQTT topic, exfiltration endpoint, LLM API contacted, MCP client name, IP referenced in commands, or bait account used after two to five other addresses had read it.
+     - Same normalized command (shell, database), user agent, credential dictionary (the set of usernames tried), username and password pair, set of HTTP paths, FTP upload (name only), MQTT topic, exfiltration endpoint, LLM API contacted, MCP client name, IP referenced in commands, or bait account used after two to five other addresses had read it.
    * - Weak
      - Same single username, single HTTP path, network block (``/24`` in IPv4, ``/48`` in IPv6), or request rhythm.
 
@@ -347,15 +372,15 @@ Attackers rarely work alone: a botnet spreads the same dropper from hundreds of 
 - **Mixed links** (medium): at least half of them.
 - **Loose links** (low): most members hang on a single supporting link. Treat the grouping as tentative; it gives no score boost.
 
-**Noise control.** A trait shared by a large part of the observed IPs (a common user agent, ``root`` as a username, ``/`` as a path) does not link anyone. Public services that anyone can use (GitHub, Pastebin, ``webhook.site``, tunnels, LLM APIs) are not strong links on their own. Among the username and password pairs, only the unusual ones count: common passwords, passwords equal to the username, and pairs that opened a session on a decoy are left out. :ref:`Trusted addresses <trusted-ips>` are ignored. Private and reserved addresses, the sensors' own hosts and an attacker's own IP are ignored as indicators.
+**Noise control.** A trait shared by a large part of the observed IPs (a common user agent, ``root`` as a username, ``/`` as a path) does not link anyone. Public services that anyone can use (GitHub, Pastebin, ``webhook.site``, tunnels, LLM APIs) are not strong links on their own. Among the username and password pairs, only the unusual ones count: common passwords, passwords equal to the username, and pairs that opened a session on a decoy are left out. :ref:`Trusted addresses <trusted-ips>` are ignored. The commands that every database client or tool sends (``SHOW DATABASES``, ``SET NAMES``, ``PING``, ``INFO``, ``CONFIG SET dir``…) are ignored too, so two visitors who use the same client are not linked. Private and reserved addresses, the sensors' own hosts and an attacker's own IP are ignored as indicators.
 
 **Stable ids.** A campaign keeps its ``#id`` from one run to the next as long as it keeps members of the previous run; when a campaign splits, the part with the most former members keeps the id. An id is never reused. When a campaign is merged into another one, its old ``#id`` leads to the campaign that absorbed it.
 
 **Evolution.** Each campaign keeps the history of its size, the members that joined in the last 24 hours, and its lineage: the campaigns it absorbed, took members from or lost members to.
 
-**Names.** Each campaign is named after what its members have in common, as a *kind* and a *focus*: ``Shell dropper · 198.51.100.23`` (a payload host, with shell commands), ``Bait account · svc-deploy417``, ``Downloader · cdn.example.net``, ``Shell script · wget, chmod, busybox``, ``Exfiltration · webhook.site``, ``FTP upload · bot.sh``, ``MQTT · #``, ``Shell commands · curl``, ``HTTP tool · go-http-client/1.1``, ``MCP client · claude-code 2.1.0``, ``Credential spraying · admin, oracle, pi +4``, ``HTTP probing · /.env, /wp-login.php`` or, when nothing else stands out, ``Linked activity · SSH, TELNET``. The strongest shared trait wins. Long values are shortened and ``+N`` counts the items left out. A user agent is reduced to the scanner it names (``masscan``, ``zgrab``, or ``odin-survey`` for ``Mozilla/5.0 (compatible; Odin-Survey/3.1)``), and a browser user agent to ``Browser UA (Windows)``. The API returns the parts as ``title: {kind, focus}`` next to the full ``name``.
+**Names.** Each campaign is named after what its members have in common, as a *kind* and a *focus*: ``Shell dropper · 198.51.100.23`` (a payload host, with shell commands), ``Bait account · svc-deploy417``, ``Downloader · cdn.example.net``, ``Shell script · wget, chmod, busybox``, ``Exfiltration · webhook.site``, ``FTP upload · bot.sh``, ``MQTT · #``, ``Shell commands · curl``, ``Database script · drop database, create database, use +3``, ``Database commands · create database readme_to_recover``, ``HTTP tool · go-http-client/1.1``, ``MCP client · claude-code 2.1.0``, ``Credential spraying · admin, oracle, pi +4``, ``HTTP probing · /.env, /wp-login.php`` or, when nothing else stands out, ``Linked activity · SSH, TELNET``. The strongest shared trait wins. Long values are shortened and ``+N`` counts the items left out. A user agent is reduced to the scanner it names (``masscan``, ``zgrab``, or ``odin-survey`` for ``Mozilla/5.0 (compatible; Odin-Survey/3.1)``), and a browser user agent to ``Browser UA (Windows)``. The API returns the parts as ``title: {kind, focus}`` next to the full ``name``.
 
-**Stage.** Each campaign gets the furthest kill-chain stage its members reached: reconnaissance, access (successful login, or MCP tool called), execution (shell commands) or payload delivery (a download, or a file uploaded over FTP). The number of members that reached each stage is kept too.
+**Stage.** Each campaign gets the furthest kill-chain stage its members reached: reconnaissance, access (successful login, or MCP tool called), execution (shell commands, database queries that do more than look at the server) or payload delivery (a download, or a file uploaded over FTP). The number of members that reached each stage is kept too.
 
 **Status.** A campaign is *new* during the 24 hours after it was first linked, then *active* when a member was seen in the last 24 hours, *quiet* when none was, and *dormant* after more than 7 days without activity.
 
@@ -418,6 +443,7 @@ Examples
    protocol:telnet AND kind:command AND (action:wget OR action:busybox)
    cve:CVE-2021-41773 AND status:200 AND NOT path:/cgi-bin/
    protocol:mcp AND kind:command
+   protocol:mysql AND action:dumpfile
    kind:bait
    kind:file AND file_type:elf
    protocol:http AND body:wget

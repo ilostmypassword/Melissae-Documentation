@@ -89,7 +89,7 @@ Keyboard shortcuts (press ``?`` to display them):
 
 |
 
-The **Detection rules** tab lists the 32 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`). A rule that cannot run is marked *Not evaluated*: expand it to read why and which file to fix.
+The **Detection rules** tab lists the 37 rules with their severity, score, trigger (threshold per group) and last run. Expand a rule to read its description, MQL query, schedule, lookback, tags and MITRE ATT&CK techniques. The catalog is read-only: rules are defined in ``rules/*.yml`` (see :doc:`scoring`). A rule that cannot run is marked *Not evaluated*: expand it to read why and which file to fix.
 
 Sensors
 -------
@@ -140,7 +140,7 @@ Public IPs are geolocated with the `ip-api.com <https://ip-api.com/>`_ batch API
 
 |
 
-**Insights**: what attackers try: successful logins and Modbus writes, most active addresses, countries, usernames, passwords and username and password pairs tried (SSH, FTP, Telnet), HTTP paths, methods and user agents. Every entry opens the matching search.
+**Insights**: what attackers try: successful logins and Modbus writes, most active addresses, countries, usernames, passwords and username and password pairs tried (SSH, FTP, Telnet, web, databases), HTTP paths, methods and user agents. Every entry opens the matching search.
 
 Attacker Profile
 ----------------
@@ -169,7 +169,7 @@ The page of a :ref:`trusted address <trusted-ips>` shows the entry of the list t
 
 |
 
-- **Sessions**: the commands sent to the SSH, Telnet and CVE honeypots (see :ref:`command-recording`) and the tools called on the MCP decoy, one session per protocol with each visit dated, tagged (recon, download, persistence, evasion…) and replayable in accelerated time, keeping the rhythm of the session.
+- **Sessions**: the commands sent to the SSH, Telnet and CVE honeypots (see :ref:`command-recording`), the queries sent to the MySQL and Redis decoys and the tools called on the MCP decoy, one session per protocol with each visit dated, tagged (recon, download, persistence, evasion, destruction…) and replayable in accelerated time, keeping the rhythm of the session.
 - **Indicators extracted**: URLs, domains and IPs found in the commands, defanged when copied.
 - **Dropped files**: name, type, size and SHA-256 of each file left on the decoys, with the number of other addresses that dropped the same one. Click it to find them. The VirusTotal link opens a third-party site and sends it the hash. See :ref:`file-capture`.
 - **Credentials tried**: usernames, passwords and pairs, with the pairs that a decoy accepted, then the **other activity** (HTTP, FTP, Modbus, MQTT). Click a value to search for it. See :ref:`password-capture`.
@@ -286,6 +286,8 @@ Examples:
    cve:CVE-2021-41773 AND status:200
    cve:CVE-2025-55182 AND kind:command
    protocol:mcp AND kind:command
+   protocol:mysql AND action:dumpfile
+   protocol:redis AND action:"config set"
    kind:bait
    kind:file AND file_type:script
    protocol:telnet AND action:successful AND NOT kind:command

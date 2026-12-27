@@ -97,7 +97,8 @@ Log Push Sequence
    **Firewall requirements:**
 
    - Manager: open **TCP 443** (dashboard and integration API) to your browser and your tools, and **TCP 8443** (enrollment + ingestion) to the sensors.
-   - Sensors: open **TCP 8444** (health and commands) to the manager only. When the sensor sits behind a cloud firewall (AWS security group, Lightsail…), allow the manager's **public** IP, not its private one. Open the ports of the enabled honeypots (21, 22, 23, 80, 502, 1883, 8000, 8080) to the internet, plus the FTP passive range shown by ``persona`` when ``ftp`` is enabled.
+   - Sensors: open **TCP 8444** (health and commands) to the manager only. When the sensor sits behind a cloud firewall (AWS security group, Lightsail…), allow the manager's **public** IP, not its private one. Open the ports of the enabled honeypots (21, 22, 23, 80, 502, 1883, 3306, 6379, 8000, 8080) to the internet, plus the FTP passive range shown by ``persona`` when ``ftp`` is enabled.
+   - Port 8444 shows no certificate to anyone but the manager, so it does not tell what it is. It still answers, and always on the same port: close it to the internet, because it is the only thing that all sensors have in common.
    - MongoDB (``:27017``) and the Flask API (``:5000``) are bound to ``127.0.0.1`` and never exposed.
 
 Rate Limits
